@@ -70,10 +70,12 @@ data:
   RABBITMQ_MGMT_URL: "http://rabbitmq-management:15672/api"
   RABBITMQ_VHOST: "/"
 
-  # --- WebRTC TURN (coturn, k8s/2f-coturn.yaml) ---
+  # --- WebRTC STUN + TURN (coturn, k8s/2f-coturn.yaml) ---
   # Kimlik (TURN_USERNAME/TURN_CREDENTIAL) elly-secret'te; burada yalnizca URL.
-  # NOT: api.huseyindol.com Cloudflare proxy'sinde — TURN portu CF'ten gecmez,
+  # NOT: api.huseyindol.com Cloudflare proxy'sinde — STUN/TURN portu CF'ten gecmez,
   # bu yuzden dogrudan statik VM IP'si kullanilir (UDP + TCP cesitleri).
+  # coturn ayni 3478 portunda STUN da yanitlar; Google'in acik STUN sunucusuna bagimlilik kalmaz.
+  APP_RTC_STUN_URLS: "stun:34.135.64.132:3478"
   TURN_URL: "turn:34.135.64.132:3478,turn:34.135.64.132:3478?transport=tcp"
 
   # --- Mail SMTP (Mail+Form v2) ---

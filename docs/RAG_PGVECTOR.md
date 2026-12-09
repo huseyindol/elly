@@ -18,7 +18,7 @@ POST /api/v1/ai/rag/ask
    → HNSW kosinüs top-K (varsayılan 6) → eşik (varsayılan 0.55) altı atılır
    → hiç kaynak yoksa LLM'e GİDİLMEZ: "bilgi yok"
    → istek başına rastgele nonce'lu <kaynak-xxxxxxxx id=postId> blokları (veri içindeki < > nötrlenir)
-     + "yalnız kaynaklardan cevapla" prompt'u (gemini-3.8-flash)
+     + "yalnız kaynaklardan cevapla" prompt'u (`app.ai.rag.answer-model`, varsayılan gemini-3.5-flash-lite)
    → JSON {answer, citations} → guardrail: yalnız getirilen postId'ler atıf sayılır; cevaptan HTML
      silinir, 2000 karakterle kesilir; geçerli atıf yoksa (veya cevap "bilgi yok" ise) answered=false
 ```
@@ -72,6 +72,7 @@ indeksleme sürüyor" kilidi **pod belleğindedir**:
 | `app.ai.rag.auto-index` | `AI_RAG_AUTO_INDEX` | `true` | Yazı kaydında otomatik indeksleme |
 | `app.ai.rag.top-k` | `AI_RAG_TOP_K` | `6` | 1–20 |
 | `app.ai.rag.min-score` | `AI_RAG_MIN_SCORE` | `0.55` | Kosinüs benzerlik eşiği — canlı veriyle kalibre edin (cevaptaki `sources[].score`) |
+| `app.ai.rag.answer-model` | `AI_RAG_ANSWER_MODEL` | `gemini-3.5-flash-lite` | Yalnız cevap üretimi; global `app.ai.gemini.model` (gemini-3.8-flash) 44–150+ sn sürüp 90 sn read-timeout / Cloudflare 100 sn sınırına takıldığı için ayrı hızlı model. Boşsa global modele düşer; `ai_usage_logs.model`'e kullanılan model yazılır |
 
 Boyut **768** sabittir (`AiRagService.DIMENSIONS` = migration'daki `vector(768)`); değiştirmek migration ister.
 

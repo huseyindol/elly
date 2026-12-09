@@ -3,6 +3,15 @@
 Bu dosya projedeki orta ve büyük ölçekli geliştirmelerin kaydını tutar.
 Her ajan (Claude, Antigravity) bu dosyayı okuyarak projenin geçmişini anlayabilir.
 
+## [2026-12-09 (3)] RAG cevabı için ayrı hızlı model
+**Tip:** 🐛 Düzeltme | **Boyut:** Küçük
+
+### Özet
+- `gemini-3.8-flash` canlıda 44–150+ sn → `rag/ask` 90 sn read-timeout'a takılıp 422 dönüyordu (Cloudflare 100 sn sınırı nedeniyle timeout artırılamaz).
+- Yeni `app.ai.rag.answer-model` (`AI_RAG_ANSWER_MODEL`, varsayılan `gemini-3.5-flash-lite`, ölçüm 1–5 sn); yalnız `rag-answer` çağrısı kullanır. `IAiService.generateText`'e model override'lı overload (eski imza default metot → global model; diğer AI uçları değişmedi). Boş/blank → global model; `ai_usage_logs.model`'e gerçek model yazılır. Kota/preflight aynı.
+
+---
+
 ## [2026-12-09 (2)] RAG review düzeltmeleri (security / reviewer / devops / architect)
 **Tip:** 🔒 Güvenlik / 🛠️ Sağlamlaştırma | **Boyut:** Orta
 

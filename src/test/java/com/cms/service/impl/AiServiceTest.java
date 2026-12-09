@@ -495,6 +495,39 @@ class AiServiceTest {
   }
 
   @Test
+  void generateText_modelOverrideIsSentAndLogged() {
+    mockServer.expect(requestTo(INTERACTIONS_URL))
+        .andExpect(jsonPath("$.model").value("gemini-3.5-flash-lite"))
+        .andRespond(withSuccess(interactionJson("\"ok\""), MediaType.APPLICATION_JSON));
+
+    aiService.generateText("r", 2, "/api/v1/ai/rag/ask", "rag-answer", "{}", "prompt", "gemini-3.5-flash-lite",
+        raw -> raw);
+    mockServer.verify();
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    assertEquals("gemini-3.5-flash-lite", captor.getValue().getModel());
+  }
+
+  @Test
+  void generateText_withoutOrBlankOverrideUsesGlobalModel() {
+    mockServer.expect(requestTo(INTERACTIONS_URL))
+        .andExpect(jsonPath("$.model").value("gemini-3.8-flash"))
+        .andRespond(withSuccess(interactionJson("\"ok\""), MediaType.APPLICATION_JSON));
+    mockServer.expect(requestTo(INTERACTIONS_URL))
+        .andExpect(jsonPath("$.model").value("gemini-3.8-flash"))
+        .andRespond(withSuccess(interactionJson("\"ok\""), MediaType.APPLICATION_JSON));
+
+    aiService.generateText("r", 2, "/api/v1/ai/rag/ask", "rag-answer", "{}", "prompt", raw -> raw);
+    aiService.generateText("r", 2, "/api/v1/ai/rag/ask", "rag-answer", "{}", "prompt", "  ", raw -> raw);
+    mockServer.verify();
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter, times(2)).save(captor.capture());
+    captor.getAllValues().forEach(saved -> assertEquals("gemini-3.8-flash", saved.getModel()));
+  }
+
+  @Test
   void ragLogs_truncatePromptAndOutputButKeepRealLengths() {
     String longPrompt = "kaynak ".repeat(1000); // 7000 karakter
     mockServer.expect(requestTo(INTERACTIONS_URL))

@@ -60,6 +60,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 class AiRagServiceTest {
 
   private static final String MODEL = "gemini-embedding-2";
+  private static final String ANSWER_MODEL = "gemini-3.5-flash-lite";
 
   private IAiService aiService;
   private PostRepository postRepository;
@@ -96,7 +97,8 @@ class AiRagServiceTest {
         Runnable::run, // senkron yürütücü
         true,
         6,
-        0.55);
+        0.55,
+        ANSWER_MODEL);
   }
 
   @AfterEach
@@ -112,12 +114,12 @@ class AiRagServiceTest {
 
   @SuppressWarnings("unchecked")
   private void llmReturns(String raw, AtomicReference<String> promptOut) {
-    when(aiService.generateText(anyString(), anyInt(), anyString(), anyString(), anyString(), anyString(), any()))
+    when(aiService.generateText(anyString(), anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
         .thenAnswer(inv -> {
           if (promptOut != null) {
             promptOut.set(inv.getArgument(5));
           }
-          return ((Function<String, Object>) inv.getArgument(6)).apply(raw);
+          return ((Function<String, Object>) inv.getArgument(7)).apply(raw);
         });
   }
 
@@ -133,7 +135,7 @@ class AiRagServiceTest {
     assertEquals(AiRagService.NO_INFO_ANSWER, res.getAnswer());
     assertTrue(res.getSources().isEmpty());
     assertNotNull(res.getRequestId());
-    verify(aiService, never()).generateText(any(), anyInt(), any(), any(), any(), any(), any());
+    verify(aiService, never()).generateText(any(), anyInt(), any(), any(), any(), any(), any(), any());
     // soru embedding'i soru-cevap önekiyle, adım 1 olarak loglanır
     verify(aiService).embedTexts(
         eq(res.getRequestId()), eq(1), eq(AiRagService.ENDPOINT_ASK), eq(AiRagService.ACTION_EMBED_QUERY),
@@ -165,7 +167,7 @@ class AiRagServiceTest {
     assertFalse(prompt.get().contains("id=\"9\""));
     assertTrue(prompt.get().indexOf("içerik 7-1") < prompt.get().indexOf("içerik 7-2"));
     verify(aiService).generateText(eq(res.getRequestId()), eq(2), eq(AiRagService.ENDPOINT_ASK),
-        eq(AiRagService.ACTION_ANSWER), anyString(), anyString(), any());
+        eq(AiRagService.ACTION_ANSWER), anyString(), anyString(), eq(ANSWER_MODEL), any());
   }
 
   @Test
@@ -448,7 +450,7 @@ class AiRagServiceTest {
 
   private AiRagService serviceWith(Executor executor) {
     return new AiRagService(aiService, postRepository, embeddingRepository,
-        new TransactionTemplate(mock(PlatformTransactionManager.class)), objectMapper, executor, true, 6, 0.55);
+        new TransactionTemplate(mock(PlatformTransactionManager.class)), objectMapper, executor, true, 6, 0.55, ANSWER_MODEL);
   }
 
   @Test

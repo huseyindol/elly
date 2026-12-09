@@ -104,6 +104,8 @@ public class AiRagService implements IAiRagService {
   private final boolean autoIndex;
   private final int topK;
   private final double minScore;
+  /** Yalnız RAG cevap üretimi için model (boşsa AiService global modele düşer). */
+  private final String answerModel;
 
   private final Map<String, AtomicInteger> pending = new ConcurrentHashMap<>();
   private final Set<String> reindexing = ConcurrentHashMap.newKeySet();
@@ -118,7 +120,8 @@ public class AiRagService implements IAiRagService {
       ObjectMapper objectMapper,
       @Value("${app.ai.rag.auto-index:true}") boolean autoIndex,
       @Value("${app.ai.rag.top-k:6}") int topK,
-      @Value("${app.ai.rag.min-score:0.55}") double minScore) {
+      @Value("${app.ai.rag.min-score:0.55}") double minScore,
+      @Value("${app.ai.rag.answer-model:gemini-3.5-flash-lite}") String answerModel) {
     this(
         aiService,
         postRepository,
@@ -133,7 +136,8 @@ public class AiRagService implements IAiRagService {
             }),
         autoIndex,
         topK,
-        minScore);
+        minScore,
+        answerModel);
   }
 
   AiRagService(
@@ -145,7 +149,8 @@ public class AiRagService implements IAiRagService {
       Executor executor,
       boolean autoIndex,
       int topK,
-      double minScore) {
+      double minScore,
+      String answerModel) {
     this.aiService = aiService;
     this.postRepository = postRepository;
     this.embeddingRepository = embeddingRepository;
@@ -155,6 +160,7 @@ public class AiRagService implements IAiRagService {
     this.autoIndex = autoIndex;
     this.topK = Math.max(1, Math.min(topK, 20));
     this.minScore = minScore;
+    this.answerModel = answerModel;
   }
 
   @PreDestroy
@@ -221,6 +227,7 @@ public class AiRagService implements IAiRagService {
         ACTION_ANSWER,
         toJson(Map.of("question", question, "sourcePostIds", List.copyOf(allowed))),
         prompt,
+        answerModel,
         raw -> parseAnswer(objectMapper, raw, allowed));
 
     Set<Long> cited = new LinkedHashSet<>(parsed.citations());

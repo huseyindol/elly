@@ -70,6 +70,22 @@ public interface IAiService {
   /**
    * Serbest prompt ile Gemini metin üretimi; ham metni {@code parser} ile dönüştürür.
    * Parser hata fırlatırsa log PARSE_ERROR olarak işaretlenir ve 422 döner.
+   * Global model ({@code app.ai.gemini.model}) kullanılır.
+   */
+  default <T> T generateText(
+      String requestId,
+      int stepOrder,
+      String endpoint,
+      String action,
+      String userInputJson,
+      String prompt,
+      Function<String, T> parser) {
+    return generateText(requestId, stepOrder, endpoint, action, userInputJson, prompt, null, parser);
+  }
+
+  /**
+   * {@link #generateText(String, int, String, String, String, String, Function)} ile aynı; {@code model}
+   * doluysa global model yerine o kullanılır (ai_usage_logs.model'e de o yazılır), boşsa global modele düşer.
    */
   <T> T generateText(
       String requestId,
@@ -78,5 +94,6 @@ public interface IAiService {
       String action,
       String userInputJson,
       String prompt,
+      String model,
       Function<String, T> parser);
 }

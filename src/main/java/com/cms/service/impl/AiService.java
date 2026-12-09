@@ -529,9 +529,10 @@ public class AiService implements IAiService {
       String action,
       String userInputJson,
       String prompt,
+      String model,
       Function<String, T> parser) {
     GeminiCallResult call =
-        callGemini(new GeminiCallSpec(requestId, stepOrder, endpoint, action, userInputJson, prompt));
+        callGemini(new GeminiCallSpec(requestId, stepOrder, endpoint, action, userInputJson, prompt, model));
     T result;
     try {
       result = parser.apply(call.text());
@@ -807,7 +808,13 @@ public class AiService implements IAiService {
       String endpoint,
       String action,
       String userInput,
-      String prompt) {}
+      String prompt,
+      String model) {
+    /** Global modelle çağrı (model override yok). */
+    GeminiCallSpec(String requestId, int stepOrder, String endpoint, String action, String userInput, String prompt) {
+      this(requestId, stepOrder, endpoint, action, userInput, prompt, null);
+    }
+  }
 
   private record GeminiCallResult(String text, AiUsageLog logEntry) {}
 
@@ -852,11 +859,13 @@ public class AiService implements IAiService {
 
   private GeminiCallResult callGemini(GeminiCallSpec spec) {
     long startNanos = System.nanoTime();
-    AiUsageLog entry = newLogEntry(spec, modelName);
+    // Override boş/blank ise global modele düş
+    String model = spec.model() == null || spec.model().isBlank() ? modelName : spec.model().strip();
+    AiUsageLog entry = newLogEntry(spec, model);
     preflight(spec, entry, startNanos);
 
     Map<String, Object> body = new LinkedHashMap<>();
-    body.put("model", modelName);
+    body.put("model", model);
     body.put("input", spec.prompt());
     body.put("store", false);
 

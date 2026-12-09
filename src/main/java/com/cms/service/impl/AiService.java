@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -69,6 +70,13 @@ import lombok.extern.slf4j.Slf4j;
 public class AiService implements IAiService {
 
   private static final String INTERACTIONS_URL = "https://generativelanguage.googleapis.com/v1beta/interactions";
+  /** Gemini embedding REST ucu: POST /v1beta/models/{model}:batchEmbedContents */
+  private static final String EMBED_URL_TEMPLATE =
+      "https://generativelanguage.googleapis.com/v1beta/models/%s:batchEmbedContents";
+  private static final String DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
+  /** Tek embedding çağrısındaki en fazla metin (istek gövdesini makul tutmak için). */
+  public static final int MAX_EMBED_BATCH = 50;
+  private static final int MAX_LOGGED_PROMPT_CHARS = 2000;
   private static final int MAX_PLAIN_CONTENT_LEN = 4000;
   private static final long DEFAULT_MONTHLY_TOKEN_LIMIT = 1_000_000L;
   private static final long DEFAULT_DAILY_REQUEST_LIMIT = 250L;
@@ -79,6 +87,7 @@ public class AiService implements IAiService {
   private final RestClient restClient;
   private final String apiKey;
   private final String modelName;
+  private final String embeddingModel;
   private final AiUsageLogRepository aiUsageLogRepository;
   private final AiUsageLogWriter aiUsageLogWriter;
   private final AiQuotaRepository aiQuotaRepository;
@@ -91,6 +100,7 @@ public class AiService implements IAiService {
       AiQuotaRepository aiQuotaRepository,
       @Value("${app.ai.gemini.api-key:}") String apiKey,
       @Value("${app.ai.gemini.model:gemini-3.8-flash}") String modelName,
+      @Value("${app.ai.gemini.embedding-model:gemini-embedding-2}") String embeddingModel,
       @Value("${app.ai.gemini.connect-timeout-ms:10000}") int connectTimeoutMs,
       @Value("${app.ai.gemini.read-timeout-ms:90000}") int readTimeoutMs) {
     this(
@@ -98,6 +108,7 @@ public class AiService implements IAiService {
         createDefaultRestClient(connectTimeoutMs, readTimeoutMs),
         apiKey,
         modelName,
+        embeddingModel,
         aiUsageLogRepository,
         aiUsageLogWriter,
         aiQuotaRepository);
@@ -129,10 +140,24 @@ public class AiService implements IAiService {
       AiUsageLogRepository aiUsageLogRepository,
       AiUsageLogWriter aiUsageLogWriter,
       AiQuotaRepository aiQuotaRepository) {
+    this(objectMapper, restClient, apiKey, modelName, null, aiUsageLogRepository, aiUsageLogWriter, aiQuotaRepository);
+  }
+
+  public AiService(
+      ObjectMapper objectMapper,
+      RestClient restClient,
+      String apiKey,
+      String modelName,
+      String embeddingModel,
+      AiUsageLogRepository aiUsageLogRepository,
+      AiUsageLogWriter aiUsageLogWriter,
+      AiQuotaRepository aiQuotaRepository) {
     this.objectMapper = objectMapper;
     this.restClient = restClient;
     this.apiKey = apiKey != null ? apiKey.trim() : "";
     this.modelName = (modelName != null && !modelName.isBlank()) ? modelName.trim() : "gemini-3.8-flash";
+    this.embeddingModel =
+        (embeddingModel != null && !embeddingModel.isBlank()) ? embeddingModel.trim() : DEFAULT_EMBEDDING_MODEL;
     this.aiUsageLogRepository = aiUsageLogRepository;
     this.aiUsageLogWriter = aiUsageLogWriter;
     this.aiQuotaRepository = aiQuotaRepository;
@@ -388,6 +413,133 @@ public class AiService implements IAiService {
     recordSuccess(call.logEntry(), cleanHtml);
     log.info("[AiService] Makale üretimi tamamlandı (chars={})", cleanHtml.length());
     return DtoAiArticleResponse.builder().html(cleanHtml).build();
+  }
+
+  // ==================== RAG YAPI TAŞLARI (embedding + serbest üretim) ====================
+
+  @Override
+  public String getEmbeddingModel() {
+    return embeddingModel;
+  }
+
+  @Override
+  public boolean isConfigured() {
+    return !apiKey.isBlank();
+  }
+
+  @Override
+  public List<float[]> embedTexts(
+      String requestId,
+      int stepOrder,
+      String endpoint,
+      String action,
+      String userInputJson,
+      List<String> texts,
+      int dimensions) {
+    if (texts == null || texts.isEmpty()) {
+      return List.of();
+    }
+    if (texts.size() > MAX_EMBED_BATCH) {
+      throw new IllegalArgumentException("Tek çağrıda en fazla " + MAX_EMBED_BATCH + " metin embed edilebilir");
+    }
+    int totalChars = texts.stream().mapToInt(t -> t != null ? t.length() : 0).sum();
+    GeminiCallSpec spec = new GeminiCallSpec(
+        requestId, stepOrder, endpoint, action, userInputJson,
+        truncate(String.join("\n---\n", texts), MAX_LOGGED_PROMPT_CHARS));
+    long startNanos = System.nanoTime();
+    AiUsageLog entry = newLogEntry(spec, embeddingModel);
+    entry.setPromptChars(totalChars);
+    preflight(spec, entry, startNanos);
+
+    String modelRef = "models/" + embeddingModel;
+    List<Map<String, Object>> requests = new ArrayList<>(texts.size());
+    for (String text : texts) {
+      Map<String, Object> req = new LinkedHashMap<>();
+      req.put("model", modelRef);
+      req.put("content", Map.of("parts", List.of(Map.of("text", text != null ? text : ""))));
+      req.put("outputDimensionality", dimensions);
+      requests.add(req);
+    }
+
+    try {
+      String rawResponse = restClient.post()
+          .uri(EMBED_URL_TEMPLATE.formatted(embeddingModel))
+          .header("x-goog-api-key", apiKey)
+          .contentType(MediaType.APPLICATION_JSON)
+          .accept(MediaType.APPLICATION_JSON)
+          .body(Map.of("requests", requests))
+          .retrieve()
+          .body(String.class);
+
+      entry.setDurationMs(Duration.ofNanos(System.nanoTime() - startNanos).toMillis());
+      entry.setHttpStatus(200);
+      if (rawResponse == null || rawResponse.isBlank()) {
+        recordError(entry, startNanos, 200, "EMPTY_RESPONSE", "AI servisinden boş yanıt döndü.");
+        throw new AiServiceException("AI servisinden boş yanıt döndü.");
+      }
+
+      JsonNode root = objectMapper.readTree(rawResponse);
+      JsonNode embeddings = root.path("embeddings");
+      List<float[]> vectors = new ArrayList<>(texts.size());
+      if (embeddings.isArray()) {
+        for (JsonNode emb : embeddings) {
+          JsonNode values = emb.path("values");
+          float[] v = new float[values.size()];
+          for (int i = 0; i < v.length; i++) {
+            v[i] = (float) values.get(i).asDouble();
+          }
+          vectors.add(v);
+        }
+      }
+      if (vectors.size() != texts.size() || vectors.stream().anyMatch(v -> v.length != dimensions)) {
+        String msg = "Embedding yanıtı beklenen biçimde değil (beklenen " + texts.size() + " x " + dimensions + ").";
+        recordError(entry, startNanos, 200, "EMBEDDING_SHAPE_MISMATCH", msg);
+        throw new AiServiceException(msg);
+      }
+
+      // usageMetadata.promptTokenCount yoksa kota için ~4 karakter/token tahmini
+      int tokens = root.path("usageMetadata").path("promptTokenCount").asInt(0);
+      if (tokens <= 0) {
+        tokens = (int) Math.ceil(totalChars / 4.0);
+      }
+      entry.setInputTokens(tokens);
+      entry.setTotalTokens(tokens);
+      String summary = toJsonSafe(Map.of("vectors", vectors.size(), "dimensions", dimensions));
+      entry.setResponseText(summary);
+      entry.setResponseChars(summary.length());
+      recordSuccess(entry, summary);
+      return vectors;
+    } catch (BaseException e) {
+      throw e;
+    } catch (Exception e) {
+      throw mapFailure(e, entry, startNanos);
+    }
+  }
+
+  @Override
+  public <T> T generateText(
+      String requestId,
+      int stepOrder,
+      String endpoint,
+      String action,
+      String userInputJson,
+      String prompt,
+      Function<String, T> parser) {
+    GeminiCallResult call =
+        callGemini(new GeminiCallSpec(requestId, stepOrder, endpoint, action, userInputJson, prompt));
+    T result;
+    try {
+      result = parser.apply(call.text());
+    } catch (BaseException e) {
+      recordParseFailure(call.logEntry(), e.getErrorCode(), e.getMessage());
+      throw e;
+    } catch (Exception e) {
+      log.error("[AiService] {} yanıtı ayrıştırılamadı: {}", action, e.getClass().getSimpleName());
+      recordParseFailure(call.logEntry(), "PARSE_ERROR", "AI yanıtı ayrıştırılamadı.");
+      throw new AiServiceException("AI yanıtı ayrıştırılamadı.");
+    }
+    recordSuccess(call.logEntry(), toJsonSafe(result));
+    return result;
   }
 
   // ==================== REPORTING & LOG LISTING ====================
@@ -654,14 +806,13 @@ public class AiService implements IAiService {
 
   private record GeminiCallResult(String text, AiUsageLog logEntry) {}
 
-  private GeminiCallResult callGemini(GeminiCallSpec spec) {
-    long startNanos = System.nanoTime();
-    AiUsageLog entry = AiUsageLog.builder()
+  private AiUsageLog newLogEntry(GeminiCallSpec spec, String model) {
+    return AiUsageLog.builder()
         .requestId(spec.requestId())
         .stepOrder(spec.stepOrder())
         .endpoint(spec.endpoint())
         .action(spec.action())
-        .model(modelName)
+        .model(model)
         .username(resolveCurrentUsername())
         .tenantId(TenantContext.getTenantId())
         .userInput(spec.userInput())
@@ -676,7 +827,10 @@ public class AiService implements IAiService {
         .durationMs(0L)
         .status("ERROR")
         .build();
+  }
 
+  /** Kota + API anahtarı kontrolü; başarısızsa log yazar ve fırlatır. */
+  private void preflight(GeminiCallSpec spec, AiUsageLog entry, long startNanos) {
     ensureWithinQuota(spec, entry, startNanos);
 
     if (apiKey.isBlank()) {
@@ -689,6 +843,12 @@ public class AiService implements IAiService {
       throw new AiServiceException(
           "Gemini API anahtarı yapılandırılmamış. Lütfen sistem yöneticisiyle iletişime geçin.");
     }
+  }
+
+  private GeminiCallResult callGemini(GeminiCallSpec spec) {
+    long startNanos = System.nanoTime();
+    AiUsageLog entry = newLogEntry(spec, modelName);
+    preflight(spec, entry, startNanos);
 
     Map<String, Object> body = new LinkedHashMap<>();
     body.put("model", modelName);
@@ -728,7 +888,16 @@ public class AiService implements IAiService {
       entry.setStatus("SUCCESS");
       return new GeminiCallResult(extracted, entry);
 
-    } catch (RestClientResponseException e) {
+    } catch (BaseException e) {
+      throw e;
+    } catch (Exception e) {
+      throw mapFailure(e, entry, startNanos);
+    }
+  }
+
+  /** Upstream/bağlantı/beklenmeyen hatayı loglar ve istemciye dönecek 422 istisnasına çevirir. */
+  private AiServiceException mapFailure(Exception ex, AiUsageLog entry, long startNanos) {
+    if (ex instanceof RestClientResponseException e) {
       int status = e.getStatusCode().value();
       String rawErrorBody = sanitizeErrorText(e.getResponseBodyAsString());
       if (rawErrorBody != null && !rawErrorBody.isBlank()) {
@@ -747,7 +916,7 @@ public class AiService implements IAiService {
             status,
             "PREPAY_CREDITS_DEPLETED",
             upstreamDetail != null ? msg + " (" + upstreamDetail + ")" : msg);
-        throw new AiServiceException(msg);
+        return new AiServiceException(msg);
       }
       if (status == 400 || status == 401 || status == 403) {
         if (rawErrorBody != null
@@ -762,7 +931,7 @@ public class AiService implements IAiService {
               status,
               "INVALID_API_KEY",
               upstreamDetail != null ? msg + " (" + upstreamDetail + ")" : msg);
-          throw new AiServiceException(msg);
+          return new AiServiceException(msg);
         }
       }
       if (status == 429) {
@@ -773,27 +942,25 @@ public class AiService implements IAiService {
             status,
             "RATE_LIMIT",
             upstreamDetail != null ? msg + " (" + upstreamDetail + ")" : msg);
-        throw new AiServiceException(msg);
+        return new AiServiceException(msg);
       }
       String msg =
           upstreamDetail != null
               ? "AI üretimi sırasında hata oluştu (HTTP " + status + "): " + upstreamDetail
               : "AI üretimi sırasında bir hata oluştu (HTTP " + status + ").";
       recordError(entry, startNanos, status, "HTTP_" + status, msg);
-      throw new AiServiceException(msg);
-    } catch (RestClientException e) {
-      log.error("[AiService] Gemini API bağlantı hatası: {}", e.getClass().getSimpleName());
+      return new AiServiceException(msg);
+    }
+    if (ex instanceof RestClientException) {
+      log.error("[AiService] Gemini API bağlantı hatası: {}", ex.getClass().getSimpleName());
       String msg = "AI servisine şu anda ulaşılamıyor. Lütfen tekrar deneyin.";
       recordError(entry, startNanos, null, "NETWORK_ERROR", msg);
-      throw new AiServiceException(msg);
-    } catch (BaseException e) {
-      throw e;
-    } catch (Exception e) {
-      log.error("[AiService] Beklenmeyen AI hatası: {}", e.getClass().getSimpleName());
-      String msg = "Üretim sırasında beklenmeyen bir hata oluştu.";
-      recordError(entry, startNanos, null, "UNEXPECTED_ERROR", msg);
-      throw new AiServiceException(msg);
+      return new AiServiceException(msg);
     }
+    log.error("[AiService] Beklenmeyen AI hatası: {}", ex.getClass().getSimpleName());
+    String msg = "Üretim sırasında beklenmeyen bir hata oluştu.";
+    recordError(entry, startNanos, null, "UNEXPECTED_ERROR", msg);
+    return new AiServiceException(msg);
   }
 
   private void recordSuccess(AiUsageLog entry, String parsedOutput) {
@@ -988,7 +1155,7 @@ public class AiService implements IAiService {
     return text;
   }
 
-  private static String stripCodeFences(String input) {
+  static String stripCodeFences(String input) {
     if (input == null) {
       return "";
     }

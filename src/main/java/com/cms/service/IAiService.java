@@ -1,5 +1,8 @@
 package com.cms.service;
 
+import java.util.List;
+import java.util.function.Function;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
@@ -41,4 +44,39 @@ public interface IAiService {
   DtoAiQuota getQuota();
 
   DtoAiQuota updateQuotaLimits(DtoAiQuotaLimitRequest request);
+
+  // ---- RAG yapı taşları (kota + ai_usage_logs dahil; ikinci bir AI istemcisi yok) ----
+
+  /** Yapılandırılmış Gemini embedding modeli (ör. gemini-embedding-2). */
+  String getEmbeddingModel();
+
+  /** GEMINI_API_KEY tanımlı mı. */
+  boolean isConfigured();
+
+  /**
+   * Metinleri tek batchEmbedContents çağrısıyla embed eder (en fazla 50 metin). Çağrı kotaya
+   * tabidir ve ai_usage_logs'a {@code action} ile tek satır yazar. Dönen vektör sayısı/boyutu
+   * beklenenle uyuşmazsa 422 fırlatır.
+   */
+  List<float[]> embedTexts(
+      String requestId,
+      int stepOrder,
+      String endpoint,
+      String action,
+      String userInputJson,
+      List<String> texts,
+      int dimensions);
+
+  /**
+   * Serbest prompt ile Gemini metin üretimi; ham metni {@code parser} ile dönüştürür.
+   * Parser hata fırlatırsa log PARSE_ERROR olarak işaretlenir ve 422 döner.
+   */
+  <T> T generateText(
+      String requestId,
+      int stepOrder,
+      String endpoint,
+      String action,
+      String userInputJson,
+      String prompt,
+      Function<String, T> parser);
 }

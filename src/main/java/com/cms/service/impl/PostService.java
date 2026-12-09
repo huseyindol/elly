@@ -13,6 +13,7 @@ import com.cms.dto.DtoPostSummary;
 import com.cms.entity.Post;
 import com.cms.exception.ResourceNotFoundException;
 import com.cms.repository.PostRepository;
+import com.cms.service.IAiRagService;
 import com.cms.service.IPostService;
 
 import lombok.RequiredArgsConstructor;
@@ -22,19 +23,25 @@ import lombok.RequiredArgsConstructor;
 public class PostService implements IPostService {
 
   private final PostRepository postRepository;
+  private final IAiRagService aiRagService;
 
   @Override
   @Transactional
   @CacheEvict(value = "posts", allEntries = true)
   public Post savePost(Post post) {
-    return postRepository.save(post);
+    Post saved = postRepository.save(post);
+    // RAG: commit sonrası asenkron yeniden indeksleme (değişmeyen içerik atlanır; hata kaydı bozmaz)
+    aiRagService.scheduleIndexAfterCommit(List.of(saved.getId()));
+    return saved;
   }
 
   @Override
   @Transactional
   @CacheEvict(value = "posts", allEntries = true)
   public List<Post> bulkSavePosts(List<Post> posts) {
-    return postRepository.saveAll(posts);
+    List<Post> saved = postRepository.saveAll(posts);
+    aiRagService.scheduleIndexAfterCommit(saved.stream().map(Post::getId).toList());
+    return saved;
   }
 
   @Override

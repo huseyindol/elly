@@ -3,6 +3,20 @@
 Bu dosya projedeki orta ve büyük ölçekli geliştirmelerin kaydını tutar.
 Her ajan (Claude, Antigravity) bu dosyayı okuyarak projenin geçmişini anlayabilir.
 
+## [2026-12-09] RAG — Admin "İçeriğe Sor" (pgvector + Gemini embedding)
+**Tip:** ✨ Özellik | **Boyut:** Büyük
+
+### Özet
+- **Uçlar:** `POST /api/v1/ai/rag/ask` (`posts:create|update`), `POST /api/v1/ai/rag/reindex?force=` ve `GET /api/v1/ai/rag/status` (ADMIN+). Yeni permission yok.
+- **Akış:** soru → `gemini-embedding-2` (768) → pgvector HNSW kosinüs top-K → eşik (`AI_RAG_MIN_SCORE`, 0.55) altıysa LLM'e gitmeden "bilgi yok" → `<kaynak id=postId>` grounded prompt → JSON `{answer, citations}` → guardrail (yalnız getirilen postId'ler; izinsiz `[id]` silinir; geçerli atıf yoksa "bilgi yok").
+- **İndeksleme:** `PostService.save/bulkSave` → commit sonrası tek iş parçacıklı async kuyruk (TenantContext + kimlik taşınır); Jsoup düz metin → 1200/200 örtüşmeli parça; `sha256(model|768|başlık|parça)` değişmediyse atlanır. Yazı silinince FK `ON DELETE CASCADE`.
+- **AI altyapısı yeniden kullanıldı:** `AiService.embedTexts` (batchEmbedContents) ve `generateText` (Interactions) — kota + `ai_usage_logs` (`rag-embed-query`, `rag-embed-post`, `rag-answer`). `callGemini` hata eşlemesi `mapFailure`'a çıkarıldı (davranış aynı).
+- **Entity yok (bilinçli):** `post_embeddings` JDBC (`PostEmbeddingRepository`) — `ddl-auto=validate` tabloyu aramaz; migration/imaj olmadan backend açılır, RAG `422 RAG_INDEX_UNAVAILABLE` döner.
+- **DB:** `migration/db-migration-rag-post-embeddings.sql` (HER tenant; `CREATE EXTENSION vector` süperkullanıcı). İmaj `docker/postgres-pgvector/Dockerfile` (postgres:16-alpine + pgvector 0.8.7, `OPTFLAGS=""`, `with_llvm=no`), workflow `postgres-pgvector-image.yml` (duman testi + GHCR), `k8s/2c-postgres.yaml` image + `ghcr-secret`. Rollout/rollback: `docs/RAG_PGVECTOR.md`.
+- **Doğrulama:** compile ✅ · `./mvnw test` 107/107 (yerel pgvector'lü PG ile; `EllyApplicationTests` validate modunda tablo yokken açılıyor, `PostEmbeddingRepositoryPgTest` migration + SQL gerçek pgvector'de) · imaj yerelde derlenmedi (Docker yok) → CI duman testi.
+
+---
+
 ## [2026-11-24 (4)] Çoklu Cihaz Oturumu + 90 Günlük Sliding Refresh Token
 **Tip:** ✨ İyileştirme / 🔒 Güvenlik | **Boyut:** Orta
 

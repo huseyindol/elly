@@ -645,6 +645,12 @@ api.interceptors.response.use(
 
 5. **Yeni register olan kullanıcılara otomatik rol atanmaz.** Admin panelden manuel rol ataması yapılmalıdır. Register response'unda `roles` ve `permissions` boş dizi olarak döner.
 
+6. **AI uçları ayrı bir permission modülü kullanmaz** (`ai:*` yoktur). Üretim uçları ilgili içerik modülünün yazma iznine,
+   rapor/yönetim uçları role bağlıdır. "İçeriğe Sor" (RAG) için:
+   - Soru sorma (`POST /api/v1/ai/rag/ask`) → menü/sayfa görünürlüğü: `posts:create` **veya** `posts:update` (EDITOR+)
+   - Yeniden indeksle + durum (`POST /api/v1/ai/rag/reindex`, `GET /api/v1/ai/rag/status`) → `ADMIN` veya `SUPER_ADMIN` rolü
+   Ayrıntı: `NEXTJS_API_GUIDE.md` → "RAG — İçeriğe Sor".
+
 ---
 
 ## 8. Kullanıcı Yönetimi & Rol Atama (SUPER_ADMIN)

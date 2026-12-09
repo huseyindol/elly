@@ -27,9 +27,15 @@ spec:
         component: database
         tenant: tenant1
     spec:
+      # pgvector'lü Alpine imajı (RAG) GHCR'da — elly-app ile aynı pull secret.
+      imagePullSecrets:
+        - name: ghcr-secret
       containers:
         - name: postgres
-          image: postgres:16-alpine
+          # postgres:16-alpine + pgvector 0.8.7 (docker/postgres-pgvector/Dockerfile).
+          # Aynı musl tabanı → mevcut veri dizini/collation değişmez. Geri dönüş: docs/RAG_PGVECTOR.md
+          image: ghcr.io/huseyindol/elly-postgres-pgvector:16-alpine-pgvector0.8.7
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
               name: postgres
@@ -118,9 +124,15 @@ spec:
         component: database
         tenant: tenant2
     spec:
+      # pgvector'lü Alpine imajı (RAG) GHCR'da — elly-app ile aynı pull secret.
+      imagePullSecrets:
+        - name: ghcr-secret
       containers:
         - name: postgres
-          image: postgres:16-alpine
+          # postgres:16-alpine + pgvector 0.8.7 (docker/postgres-pgvector/Dockerfile).
+          # Aynı musl tabanı → mevcut veri dizini/collation değişmez. Geri dönüş: docs/RAG_PGVECTOR.md
+          image: ghcr.io/huseyindol/elly-postgres-pgvector:16-alpine-pgvector0.8.7
+          imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
               name: postgres

@@ -28,6 +28,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
 
   Optional<Post> findBySlug(String slug);
 
+  /** RAG yeniden indeksleme için tüm yazı kimlikleri (içerik yüklemeden). */
+  @Query("SELECT p.id FROM Post p ORDER BY p.id")
+  List<Long> findAllIds();
+
   // Paginated methods
   @Query("SELECT p FROM Post p")
   @EntityGraph(attributePaths = { "seoInfo" })

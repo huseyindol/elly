@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.jsonPath;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
@@ -355,5 +356,141 @@ class AiServiceTest {
     assertEquals("DAILY_REQUEST_QUOTA_EXCEEDED", captor.getValue().getErrorCode());
     assertEquals(429, captor.getValue().getHttpStatus());
   }
-}
 
+  // ==================== RAG yapı taşları ====================
+
+  private static final String EMBED_URL =
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-2:batchEmbedContents";
+
+  private static String embeddingsJson(int count, int dims, Integer promptTokens) {
+    StringBuilder sb = new StringBuilder("{\"embeddings\":[");
+    for (int i = 0; i < count; i++) {
+      if (i > 0) {
+        sb.append(',');
+      }
+      sb.append("{\"values\":[");
+      for (int d = 0; d < dims; d++) {
+        if (d > 0) {
+          sb.append(',');
+        }
+        sb.append(d == 0 ? "0.5" : "0.01");
+      }
+      sb.append("]}");
+    }
+    sb.append(']');
+    if (promptTokens != null) {
+      sb.append(",\"usageMetadata\":{\"promptTokenCount\":").append(promptTokens).append('}');
+    }
+    return sb.append('}').toString();
+  }
+
+  @Test
+  void embedTexts_callsBatchEmbedContentsAndLogsTokens() {
+    mockServer.expect(requestTo(EMBED_URL))
+        .andExpect(method(HttpMethod.POST))
+        .andExpect(header("x-goog-api-key", TEST_API_KEY))
+        .andExpect(jsonPath("$.requests.length()").value(2))
+        .andExpect(jsonPath("$.requests[0].model").value("models/gemini-embedding-2"))
+        .andExpect(jsonPath("$.requests[0].content.parts[0].text").value("title: A | text: bir"))
+        .andExpect(jsonPath("$.requests[1].outputDimensionality").value(4))
+        .andRespond(withSuccess(embeddingsJson(2, 4, 17), MediaType.APPLICATION_JSON));
+
+    List<float[]> vectors = aiService.embedTexts(
+        "req-1", 1, "/api/v1/ai/rag/reindex", "rag-embed-post", "{}",
+        List.of("title: A | text: bir", "title: A | text: iki"), 4);
+
+    assertEquals(2, vectors.size());
+    assertEquals(4, vectors.get(0).length);
+    assertEquals(0.5f, vectors.get(0)[0]);
+    mockServer.verify();
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    AiUsageLog saved = captor.getValue();
+    assertEquals("SUCCESS", saved.getStatus());
+    assertEquals("rag-embed-post", saved.getAction());
+    assertEquals("gemini-embedding-2", saved.getModel());
+    assertEquals("req-1", saved.getRequestId());
+    assertEquals(17, saved.getInputTokens());
+    assertEquals(17, saved.getTotalTokens());
+    assertTrue(!saved.getResponseText().contains("0.01")); // vektörler log'a yazılmaz
+  }
+
+  @Test
+  void embedTexts_estimatesTokensWhenUsageMissing() {
+    mockServer.expect(requestTo(EMBED_URL))
+        .andRespond(withSuccess(embeddingsJson(1, 3, null), MediaType.APPLICATION_JSON));
+
+    aiService.embedTexts("r", 1, "/x", "rag-embed-query", "{}", List.of("12345678"), 3);
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    assertEquals(2, captor.getValue().getInputTokens()); // 8 karakter / 4
+  }
+
+  @Test
+  void embedTexts_dimensionMismatchFailsAndLogsError() {
+    mockServer.expect(requestTo(EMBED_URL))
+        .andRespond(withSuccess(embeddingsJson(1, 3, 5), MediaType.APPLICATION_JSON));
+
+    AiServiceException ex = assertThrows(AiServiceException.class,
+        () -> aiService.embedTexts("r", 1, "/x", "rag-embed-query", "{}", List.of("soru"), 768));
+    assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    assertEquals("EMBEDDING_SHAPE_MISMATCH", captor.getValue().getErrorCode());
+  }
+
+  @Test
+  void embedTexts_respectsQuotaBeforeCallingGemini() {
+    AiQuota stored = AiQuota.builder().tenantId("default").monthlyTokenLimit(100L).dailyRequestLimit(250L).build();
+    when(quotaRepository.findById("default")).thenReturn(Optional.of(stored));
+    when(logRepository.aggregateSince(any()))
+        .thenReturn(List.<Object[]>of(new Object[] {1L, 1L, 0L, 0L, 0L, 0L, 100L}));
+
+    assertThrows(AiServiceException.class,
+        () -> aiService.embedTexts("r", 1, "/x", "rag-embed-query", "{}", List.of("soru"), 768));
+    mockServer.verify(); // hiçbir HTTP çağrısı yapılmadı
+  }
+
+  @Test
+  void embedTexts_rejectsOversizedBatch() {
+    List<String> many = java.util.Collections.nCopies(AiService.MAX_EMBED_BATCH + 1, "x");
+    assertThrows(IllegalArgumentException.class,
+        () -> aiService.embedTexts("r", 1, "/x", "a", "{}", many, 768));
+  }
+
+  @Test
+  void generateText_parserFailureIsLoggedAsParseError() {
+    mockServer.expect(requestTo(INTERACTIONS_URL))
+        .andRespond(withSuccess(interactionJson("\"düz metin\""), MediaType.APPLICATION_JSON));
+
+    AiServiceException ex = assertThrows(AiServiceException.class,
+        () -> aiService.generateText("r", 2, "/api/v1/ai/rag/ask", "rag-answer", "{}", "prompt", raw -> {
+          throw new IllegalArgumentException("JSON yok");
+        }));
+    assertEquals("AI yanıtı ayrıştırılamadı.", ex.getMessage());
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    assertEquals("PARSE_ERROR", captor.getValue().getErrorCode());
+    assertEquals(2, captor.getValue().getStepOrder());
+  }
+
+  @Test
+  void generateText_successLogsParsedOutput() {
+    mockServer.expect(requestTo(INTERACTIONS_URL))
+        .andRespond(withSuccess(interactionJson("\"merhaba\""), MediaType.APPLICATION_JSON));
+
+    String out = aiService.generateText("r", 2, "/api/v1/ai/rag/ask", "rag-answer", "{}", "prompt",
+        raw -> raw.toUpperCase());
+    assertEquals("MERHABA", out);
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    assertEquals("SUCCESS", captor.getValue().getStatus());
+    assertEquals("rag-answer", captor.getValue().getAction());
+    assertEquals("\"MERHABA\"", captor.getValue().getParsedOutput());
+  }
+}

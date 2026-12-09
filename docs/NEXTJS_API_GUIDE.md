@@ -2591,7 +2591,7 @@ AI kullanım loglarını (istek, tam prompt, yanıt, ayrıştırılmış çıkt�
 > Prompt/yanıt metinleri hassas olduğundan VIEWER/EDITOR/TENANT rolleri `403` alır.
 
 **Query Params:**
-- `action` (opsiyonel): `slug`, `seo`, `description`, `alt-text`, `blog-info`, `article` (ve geçmiş kayıtlar için `article:outline`, `article:draft`, `article:sanitize`)
+- `action` (opsiyonel): `slug`, `seo`, `description`, `alt-text`, `blog-info`, `article`, RAG için `rag-embed-query`, `rag-embed-post`, `rag-answer` (ve geçmiş kayıtlar için `article:outline`, `article:draft`, `article:sanitize`)
 - `status` (opsiyonel): `SUCCESS` | `ERROR`
 - `username` (opsiyonel): kullanıcı adı filtresi
 - `q` (opsiyonel): girdi, yanıt, endpoint veya `requestId` içinde arama
@@ -2634,7 +2634,7 @@ Tenant bazlı aylık AI token kotası, günlük istek kotası, kullanım yüzdel
 ```
 
 ### PUT /api/v1/ai/quota/limit (veya `/api/v1/ai/tenant/{tenantId}/quota/limit`)
-Tenant'ın aylık AI token limitini ve günlük istek limitini günceller. Limit aşıldığında AI üretim çağrıları (`slug`, `seo`, `description`, `alt-text`, `blog-info`, `article`) `422 Unprocessable Entity` (`MONTHLY_TOKEN_QUOTA_EXCEEDED` veya `DAILY_REQUEST_QUOTA_EXCEEDED`) döner.
+Tenant'ın aylık AI token limitini ve günlük istek limitini günceller. Limit aşıldığında AI üretim çağrıları (`slug`, `seo`, `description`, `alt-text`, `blog-info`, `article`, `rag/ask` ve RAG indeksleme) `422 Unprocessable Entity` (`MONTHLY_TOKEN_QUOTA_EXCEEDED` veya `DAILY_REQUEST_QUOTA_EXCEEDED`) döner.
 
 **Permission:** `ROLE_SUPER_ADMIN`
 
@@ -2645,6 +2645,110 @@ Tenant'ın aylık AI token limitini ve günlük istek limitini günceller. Limit
   "dailyRequestLimit": 250
 }
 ```
+
+---
+
+## RAG — İçeriğe Sor (pgvector)
+
+Admin panelinde soru sorulur; backend tenant'ın **yazılarında (Post)** anlamsal arama yapar, yalnız
+bulunan parçalara dayanarak Gemini ile cevap üretir ve **kaynak yazıları** döner. Tüm çağrılar mevcut
+AI kotası (`/ai/quota`) ve AI loglarına (`/ai/logs`, `action`: `rag-embed-query`, `rag-embed-post`,
+`rag-answer`) dahildir. Tenant JWT `tenantId` claim'inden gelir; her tenant yalnız kendi yazılarında arar.
+Operasyon/rollout: [`RAG_PGVECTOR.md`](./RAG_PGVECTOR.md).
+
+| Endpoint | Yetki |
+|---|---|
+| `POST /api/v1/ai/rag/ask` | `posts:create` veya `posts:update` (EDITOR, ADMIN, SUPER_ADMIN — diğer AI uçlarıyla aynı model) |
+| `POST /api/v1/ai/rag/reindex` | `hasAnyRole('ADMIN','SUPER_ADMIN')` |
+| `GET /api/v1/ai/rag/status` | `hasAnyRole('ADMIN','SUPER_ADMIN')` |
+
+Yeni permission anahtarı **yok**. VIEWER / TENANT → `403 ACCESS_DENIED`.
+
+### POST /api/v1/ai/rag/ask
+**Body:**
+```json
+{ "question": "Multi-tenant mimaride veritabanı nasıl seçiliyor?" }
+```
+`question`: zorunlu, 3–1000 karakter (aksi halde `400 VALIDATION_ERROR`).
+
+**Response (cevap bulundu):**
+```json
+{
+  "result": true,
+  "data": {
+    "requestId": "5b0c7d2e-1f7a-4a8e-9a51-6c2f1f0d9b11",
+    "answer": "Her istekte JWT'deki tenantId okunur ve TenantContext'e yazılır; yönlendirici DataSource bu değere göre ilgili tenant veritabanını seçer [12].",
+    "answered": true,
+    "sources": [
+      { "postId": 12, "title": "Spring Boot ile Multi-Tenant Mimari", "slug": "spring-boot-multi-tenant", "score": 0.8123, "cited": true },
+      { "postId": 7,  "title": "PostgreSQL İpuçları", "slug": "postgresql-ipuclari", "score": 0.6011, "cited": false }
+    ]
+  }
+}
+```
+
+**Response (bilgi yok):** İlgili kaynak benzerlik eşiğinin altındaysa LLM çağrılmaz ve `sources` boş döner;
+LLM geçerli bir kaynağa atıf yapamazsa `sources` dolu ama hepsi `cited:false` olabilir.
+```json
+{
+  "result": true,
+  "data": {
+    "requestId": "…",
+    "answer": "Bu soruya yazılarda yanıt bulamadım.",
+    "answered": false,
+    "sources": []
+  }
+}
+```
+
+Alanlar:
+- `answer`: Düz metin (HTML değil). İçinde `[postId]` biçiminde atıf işaretleri olabilir; yalnız `sources`
+  içindeki `postId`'ler kalır (guardrail diğerlerini siler).
+- `answered`: `false` ise `answer` sabit "bilgi yok" metnidir.
+- `sources[]`: Eşik üstü getirilen yazılar, `score`'a göre azalan. `score` = kosinüs benzerliği (0–1).
+  `cited: true` → cevapta bu yazıya atıf yapıldı. Link: tenant sitesinde `slug` ile, panelde `postId` ile.
+- `requestId`: `/api/v1/ai/logs?q=<requestId>` ile bu sorunun embedding + cevap kayıtları bulunur.
+
+### POST /api/v1/ai/rag/reindex?force=false
+Tüm yazıları **asenkron** yeniden indeksler ve hemen `202 Accepted` döner (gövde: güncel durum, `pendingTasks ≥ 1`).
+`force=false` (varsayılan): içeriği değişmeyen yazılar atlanır (Gemini çağrısı yapılmaz). `force=true`: hepsi
+yeniden embed edilir (embedding modeli değiştiğinde gerekli). Yazı oluşturma/güncellemede indeksleme zaten
+otomatik çalışır; bu uç ilk kurulum ve onarım içindir. Yazı silinince parçaları otomatik silinir.
+
+**Response:** `RootEntityResponse<DtoAiRagStatus>` (aşağıdaki gibi), HTTP `202`.
+
+### GET /api/v1/ai/rag/status
+```json
+{
+  "result": true,
+  "data": {
+    "ready": true,
+    "totalPosts": 42,
+    "indexedPosts": 40,
+    "chunkCount": 315,
+    "lastIndexedAt": "2026-12-09T13:45:12.000+00:00",
+    "embeddingModel": "gemini-embedding-2",
+    "dimensions": 768,
+    "pendingTasks": 0,
+    "lastError": null,
+    "lastErrorAt": null
+  }
+}
+```
+- `ready: false` → bu tenant DB'sinde pgvector migration'ı uygulanmamış; sayılar `0`, `ask`/`reindex` `422 RAG_INDEX_UNAVAILABLE` döner.
+- `indexedPosts < totalPosts` olabilir: içeriği boş yazılar indekslenmez; otomatik indeksleme hata aldıysa `lastError` dolu olur.
+- `pendingTasks > 0` → indeksleme sürüyor (panel periyodik yoklayabilir).
+- `lastError`: Son indeksleme hatası (ör. kota doldu); başarılı bir tam yeniden indekslemede temizlenir. Bellekte tutulur (pod yeniden başlayınca sıfırlanır).
+
+### Hata kodları (RAG)
+| HTTP | errorCode | Ne zaman |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` / `BAD_REQUEST` | `question` boş, <3 veya >1000 karakter |
+| 403 | `ACCESS_DENIED` | Yetki yok |
+| 409 | `CONFLICT` | `reindex`: bu tenant için yeniden indeksleme zaten sürüyor |
+| 422 | `RAG_INDEX_UNAVAILABLE` | pgvector / `post_embeddings` migration'ı bu tenant'ta yok |
+| 422 | `AI_GENERATION_FAILED` | Gemini hatası, API anahtarı yok/geçersiz, kota doldu (mesaj Türkçe ve gösterilebilir; ayrıntı `/ai/logs`'ta `errorCode` olarak: `MONTHLY_TOKEN_QUOTA_EXCEEDED`, `DAILY_REQUEST_QUOTA_EXCEEDED`, `PARSE_ERROR`, `EMBEDDING_SHAPE_MISMATCH` …) |
+| 429 | `TOO_MANY_REQUESTS` | `reindex`: indeksleme kuyruğu dolu |
 
 ---
 

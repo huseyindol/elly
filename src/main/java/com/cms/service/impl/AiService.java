@@ -76,7 +76,12 @@ public class AiService implements IAiService {
   private static final String DEFAULT_EMBEDDING_MODEL = "gemini-embedding-2";
   /** Tek embedding çağrısındaki en fazla metin (istek gövdesini makul tutmak için). */
   public static final int MAX_EMBED_BATCH = 50;
-  private static final int MAX_LOGGED_PROMPT_CHARS = 2000;
+  /**
+   * RAG kayıtlarında (action "rag-" ile başlar) prompt/yanıt metni bu uzunlukta kısaltılarak loglanır:
+   * yazı içerikleri log tablosuna kopyalanmasın. promptChars/responseChars gerçek uzunluğu tutar.
+   * Diğer AI uçlarının logları değişmez (tam prompt — /ai/logs/{id} sözleşmesi).
+   */
+  static final int MAX_LOGGED_PROMPT_CHARS = 2000;
   private static final int MAX_PLAIN_CONTENT_LEN = 4000;
   private static final long DEFAULT_MONTHLY_TOKEN_LIMIT = 1_000_000L;
   private static final long DEFAULT_DAILY_REQUEST_LIMIT = 250L;
@@ -445,7 +450,7 @@ public class AiService implements IAiService {
     int totalChars = texts.stream().mapToInt(t -> t != null ? t.length() : 0).sum();
     GeminiCallSpec spec = new GeminiCallSpec(
         requestId, stepOrder, endpoint, action, userInputJson,
-        truncate(String.join("\n---\n", texts), MAX_LOGGED_PROMPT_CHARS));
+        String.join("\n---\n", texts));
     long startNanos = System.nanoTime();
     AiUsageLog entry = newLogEntry(spec, embeddingModel);
     entry.setPromptChars(totalChars);
@@ -816,7 +821,7 @@ public class AiService implements IAiService {
         .username(resolveCurrentUsername())
         .tenantId(TenantContext.getTenantId())
         .userInput(spec.userInput())
-        .promptText(spec.prompt())
+        .promptText(logText(spec.action(), spec.prompt()))
         .promptChars(spec.prompt() != null ? spec.prompt().length() : 0)
         .responseChars(0)
         .inputTokens(0)
@@ -883,7 +888,7 @@ public class AiService implements IAiService {
         throw new AiServiceException("AI servisinden metin çıktısı alınamadı.");
       }
 
-      entry.setResponseText(extracted);
+      entry.setResponseText(logText(entry.getAction(), extracted));
       entry.setResponseChars(extracted.length());
       entry.setStatus("SUCCESS");
       return new GeminiCallResult(extracted, entry);
@@ -968,8 +973,16 @@ public class AiService implements IAiService {
       return;
     }
     entry.setStatus("SUCCESS");
-    entry.setParsedOutput(parsedOutput);
+    entry.setParsedOutput(logText(entry.getAction(), parsedOutput));
     aiUsageLogWriter.save(entry);
+  }
+
+  /** RAG kayıtlarında log metnini kısaltır; diğer action'larda olduğu gibi bırakır. */
+  static String logText(String action, String text) {
+    if (text == null || action == null || !action.startsWith("rag-")) {
+      return text;
+    }
+    return truncate(text, MAX_LOGGED_PROMPT_CHARS);
   }
 
   private void recordParseFailure(AiUsageLog entry, String errorCode, String errorMessage) {

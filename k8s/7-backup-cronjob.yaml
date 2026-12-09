@@ -12,6 +12,9 @@
 #   kubectl create job --from=cronjob/postgres-backup manual-backup-$(date +%s) -n elly
 # Logları:    kubectl logs -n elly job/<job-adı>
 # Geri yükleme:
+#   NOT (RAG): Dump'lar `CREATE EXTENSION vector` + post_embeddings içerir → hedef Postgres
+#   pgvector'lü imajla (ghcr.io/huseyindol/elly-postgres-pgvector) çalışmalı; düz
+#   postgres:16-alpine'a geri yüklemede bu kısım hata verir (bkz. docs/RAG_PGVECTOR.md).
 #   kubectl cp elly/<backup-pod>:/backups/tenant1-2026-03-05.sql.gz ./restore.sql.gz
 #   gunzip restore.sql.gz
 #   kubectl exec -i postgres-tenant1-0 -n elly -- psql -U postgres -d elly_tenant1 < restore.sql

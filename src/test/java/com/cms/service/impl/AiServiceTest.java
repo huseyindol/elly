@@ -493,4 +493,28 @@ class AiServiceTest {
     assertEquals("rag-answer", captor.getValue().getAction());
     assertEquals("\"MERHABA\"", captor.getValue().getParsedOutput());
   }
+
+  @Test
+  void ragLogs_truncatePromptAndOutputButKeepRealLengths() {
+    String longPrompt = "kaynak ".repeat(1000); // 7000 karakter
+    mockServer.expect(requestTo(INTERACTIONS_URL))
+        .andRespond(withSuccess(interactionJson("\"" + "y".repeat(5000) + "\""), MediaType.APPLICATION_JSON));
+
+    aiService.generateText("r", 2, "/api/v1/ai/rag/ask", "rag-answer", "{}", longPrompt, raw -> raw);
+
+    ArgumentCaptor<AiUsageLog> captor = ArgumentCaptor.forClass(AiUsageLog.class);
+    verify(logWriter).save(captor.capture());
+    AiUsageLog saved = captor.getValue();
+    assertEquals(7000, saved.getPromptChars());
+    assertTrue(saved.getPromptText().length() <= AiService.MAX_LOGGED_PROMPT_CHARS + 3);
+    assertEquals(5000, saved.getResponseChars());
+    assertTrue(saved.getResponseText().length() <= AiService.MAX_LOGGED_PROMPT_CHARS + 3);
+    assertTrue(saved.getParsedOutput().length() <= AiService.MAX_LOGGED_PROMPT_CHARS + 3);
+  }
+
+  @Test
+  void nonRagLogs_keepFullPrompt() {
+    assertEquals("x".repeat(5000), AiService.logText("article", "x".repeat(5000)));
+    assertEquals(AiService.MAX_LOGGED_PROMPT_CHARS + 3, AiService.logText("rag-embed-post", "x".repeat(5000)).length());
+  }
 }

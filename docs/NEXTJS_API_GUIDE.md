@@ -2689,6 +2689,9 @@ Yeni permission anahtarı **yok**. VIEWER / TENANT → `403 ACCESS_DENIED`.
 
 **Response (bilgi yok):** İlgili kaynak benzerlik eşiğinin altındaysa LLM çağrılmaz ve `sources` boş döner;
 LLM geçerli bir kaynağa atıf yapamazsa `sources` dolu ama hepsi `cited:false` olabilir.
+
+> İndeks bu embedding modeli için **boşsa** (yazı var ama hiç parça yok — ilk kurulum veya model
+> değişikliği) `ask` "bilgi yok" DEMEZ; `422 RAG_INDEX_UNAVAILABLE` döner ("yeniden indeksleme gerekiyor").
 ```json
 {
   "result": true,
@@ -2702,9 +2705,13 @@ LLM geçerli bir kaynağa atıf yapamazsa `sources` dolu ama hepsi `cited:false`
 ```
 
 Alanlar:
-- `answer`: Düz metin (HTML değil). İçinde `[postId]` biçiminde atıf işaretleri olabilir; yalnız `sources`
-  içindeki `postId`'ler kalır (guardrail diğerlerini siler).
-- `answered`: `false` ise `answer` sabit "bilgi yok" metnidir.
+- `answer`: **Düz metin** — sunucu HTML etiketlerini siler ve en fazla 2000 karaktere keser (kesilirse
+  sonda `…`). Panelde **metin olarak render edin** (`{answer}` / `textContent`; `dangerouslySetInnerHTML`
+  veya markdown→HTML KULLANMAYIN); satır sonları korunur (`white-space: pre-line`). İçinde `[postId]`
+  atıf işaretleri olabilir: yalnız `sources` içindeki `postId`'lere denk gelenler atıftır; diğer
+  köşeli parantezli sayılar (ör. "[2024]") olduğu gibi bırakılır, link yapılmamalıdır.
+- `answered`: `false` ise `answer` sabit "bilgi yok" metnidir. `true` için hem en az bir geçerli atıf
+  olmalı hem de cevap "bilgi yok" metni olmamalı.
 - `sources[]`: Eşik üstü getirilen yazılar, `score`'a göre azalan. `score` = kosinüs benzerliği (0–1).
   `cited: true` → cevapta bu yazıya atıf yapıldı. Link: tenant sitesinde `slug` ile, panelde `postId` ile.
 - `requestId`: `/api/v1/ai/logs?q=<requestId>` ile bu sorunun embedding + cevap kayıtları bulunur.
@@ -2714,6 +2721,13 @@ Tüm yazıları **asenkron** yeniden indeksler ve hemen `202 Accepted` döner (g
 `force=false` (varsayılan): içeriği değişmeyen yazılar atlanır (Gemini çağrısı yapılmaz). `force=true`: hepsi
 yeniden embed edilir (embedding modeli değiştiğinde gerekli). Yazı oluşturma/güncellemede indeksleme zaten
 otomatik çalışır; bu uç ilk kurulum ve onarım içindir. Yazı silinince parçaları otomatik silinir.
+
+**Kota davranışı:** İndekslenen (gerçekten Gemini'ye giden) **her yazı 1 günlük AI isteği** sayılır ve
+aylık token kotasına eklenir; değişmeden atlanan yazılar kota harcamaz. Günlük istek veya aylık token
+kotası dolarsa yeniden indeksleme o yazıda **durur**, sebep `status.lastError`'da görünür (ör. "Günlük AI
+istek kotası doldu …"). Kalan yazılar için ertesi gün tekrar `reindex` çağrılır (indekslenmiş olanlar
+atlanır) veya SUPER_ADMIN `PUT /api/v1/ai/quota/limit` ile limiti artırır. Otomatik indeksleme (yazı
+kaydı) aynı kurala tabidir.
 
 **Response:** `RootEntityResponse<DtoAiRagStatus>` (aşağıdaki gibi), HTTP `202`.
 
@@ -2746,7 +2760,7 @@ otomatik çalışır; bu uç ilk kurulum ve onarım içindir. Yazı silinince pa
 | 400 | `VALIDATION_ERROR` / `BAD_REQUEST` | `question` boş, <3 veya >1000 karakter |
 | 403 | `ACCESS_DENIED` | Yetki yok |
 | 409 | `CONFLICT` | `reindex`: bu tenant için yeniden indeksleme zaten sürüyor |
-| 422 | `RAG_INDEX_UNAVAILABLE` | pgvector / `post_embeddings` migration'ı bu tenant'ta yok |
+| 422 | `RAG_INDEX_UNAVAILABLE` | pgvector / `post_embeddings` migration'ı bu tenant'ta yok; veya (`ask`) yazı var ama indeks bu embedding modeli için boş → yöneticiye "yeniden indeksle" yönlendirmesi |
 | 422 | `AI_GENERATION_FAILED` | Gemini hatası, API anahtarı yok/geçersiz, kota doldu (mesaj Türkçe ve gösterilebilir; ayrıntı `/ai/logs`'ta `errorCode` olarak: `MONTHLY_TOKEN_QUOTA_EXCEEDED`, `DAILY_REQUEST_QUOTA_EXCEEDED`, `PARSE_ERROR`, `EMBEDDING_SHAPE_MISMATCH` …) |
 | 429 | `TOO_MANY_REQUESTS` | `reindex`: indeksleme kuyruğu dolu |
 

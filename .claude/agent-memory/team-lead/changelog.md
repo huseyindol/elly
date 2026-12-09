@@ -3,6 +3,21 @@
 Bu dosya projedeki orta ve büyük ölçekli geliştirmelerin kaydını tutar.
 Her ajan (Claude, Antigravity) bu dosyayı okuyarak projenin geçmişini anlayabilir.
 
+## [2026-12-09 (2)] RAG review düzeltmeleri (security / reviewer / devops / architect)
+**Tip:** 🔒 Güvenlik / 🛠️ Sağlamlaştırma | **Boyut:** Orta
+
+### Özet
+- **Kota:** tam yeniden indekslemede her yazı ayrı istek (adım 1) → günlük istek kotası her yazıda kontrol edilir; kota dolunca durur, `lastError`.
+- **Log:** `rag-*` kayıtlarında prompt/yanıt/parsed output 2000 karaktere kısaltılır (promptChars/responseChars gerçek). Diğer AI logları değişmedi.
+- **Prompt güvenliği:** istek başına nonce'lu `<kaynak-xxxxxxxx>` ayırıcı; veri/başlık/soru içindeki `< >` → `‹ ›`, `\p{Cf}` silinir; başlık tek satır + 200 karakter.
+- **Guardrail:** izinli olmayan `[sayı]` metni artık silinmiyor (yalnız izinliler atıf sayılır); `parseId` tam eşleşme; cevap HTML'siz + 2000 karakter; `answered` = geçerli atıf VE cevap "bilgi yok" değil.
+- **Model uyumsuzluğu:** yazı var ama geçerli model için parça yoksa `ask` → `422 RAG_INDEX_UNAVAILABLE` (sessiz "bilgi yok" yerine).
+- **Loglar:** genel hata yollarında yalnız postId + exception sınıfı (stack trace debug).
+- **Altyapı:** Dockerfile taban digest'le sabit (`postgres:16.16-alpine@sha256:a0aa83…`), sürümler tek kaynak (global ARG); workflow tek build→test→aynı imajı push, değişmez etiket `16.16-alpine-pgvector0.8.7` (varsa üzerine yazmaz), concurrency; StatefulSet'lere `startupProbe`; rollout tenant tenant (önce tenant2), ön-çekme + pull testi, yedeği bekleme; backup cronjob'a pgvector restore notu.
+- **Test:** `AiRagControllerSecurityTest` (gerçek method-security proxy'si), `PostServiceRagHookTest`, afterCommit/rollback, 409/429, guardrail ve log kısaltma testleri.
+
+---
+
 ## [2026-12-09] RAG — Admin "İçeriğe Sor" (pgvector + Gemini embedding)
 **Tip:** ✨ Özellik | **Boyut:** Büyük
 

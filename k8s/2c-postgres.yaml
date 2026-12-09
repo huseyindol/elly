@@ -32,9 +32,10 @@ spec:
         - name: ghcr-secret
       containers:
         - name: postgres
-          # postgres:16-alpine + pgvector 0.8.7 (docker/postgres-pgvector/Dockerfile).
-          # Aynı musl tabanı → mevcut veri dizini/collation değişmez. Geri dönüş: docs/RAG_PGVECTOR.md
-          image: ghcr.io/huseyindol/elly-postgres-pgvector:16-alpine-pgvector0.8.7
+          # postgres:16.16-alpine (digest sabit) + pgvector 0.8.7 (docker/postgres-pgvector/Dockerfile).
+          # Değişmez etiket (CI üzerine yazmaz). Aynı musl tabanı → veri dizini/collation değişmez.
+          # Tenant'lar BİRER BİRER uygulanır; geri dönüş: docs/RAG_PGVECTOR.md
+          image: ghcr.io/huseyindol/elly-postgres-pgvector:16.16-alpine-pgvector0.8.7
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
@@ -51,6 +52,19 @@ spec:
             limits:
               cpu: "500m"
               memory: "512Mi"
+          # Yeni imajla ilk açılış / uzun kurtarma (WAL replay) sırasında liveness pod'u öldürmesin:
+          # 30 x 5 sn = 150 sn'ye kadar beklenir, sonra readiness/liveness devreye girer.
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - elly_tenant1
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
           readinessProbe:
             exec:
               command:
@@ -129,9 +143,10 @@ spec:
         - name: ghcr-secret
       containers:
         - name: postgres
-          # postgres:16-alpine + pgvector 0.8.7 (docker/postgres-pgvector/Dockerfile).
-          # Aynı musl tabanı → mevcut veri dizini/collation değişmez. Geri dönüş: docs/RAG_PGVECTOR.md
-          image: ghcr.io/huseyindol/elly-postgres-pgvector:16-alpine-pgvector0.8.7
+          # postgres:16.16-alpine (digest sabit) + pgvector 0.8.7 (docker/postgres-pgvector/Dockerfile).
+          # Değişmez etiket (CI üzerine yazmaz). Aynı musl tabanı → veri dizini/collation değişmez.
+          # Tenant'lar BİRER BİRER uygulanır; geri dönüş: docs/RAG_PGVECTOR.md
+          image: ghcr.io/huseyindol/elly-postgres-pgvector:16.16-alpine-pgvector0.8.7
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 5432
@@ -148,6 +163,19 @@ spec:
             limits:
               cpu: "500m"
               memory: "512Mi"
+          # Yeni imajla ilk açılış / uzun kurtarma (WAL replay) sırasında liveness pod'u öldürmesin:
+          # 30 x 5 sn = 150 sn'ye kadar beklenir, sonra readiness/liveness devreye girer.
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - elly_tenant2
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
           readinessProbe:
             exec:
               command:

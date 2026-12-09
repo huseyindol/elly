@@ -1,9 +1,15 @@
 # ============================================
 # GitHub Actions - Postgres + pgvector imajı (Alpine)
 # ============================================
-# docker/postgres-pgvector/Dockerfile'ı derler, duman testi yapar ve GHCR'a iter.
-# Uygulama deploy'undan (deploy.yml) BAĞIMSIZDIR; K8s'e kendiliğinden UYGULANMAZ.
-# Rollout elle yapılır: docs/RAG_PGVECTOR.md → "Rollout".
+# docker/postgres-pgvector/Dockerfile'ı TEK KEZ derler, AYNI imajı duman testinden geçirir
+# ve GHCR'a iter. Uygulama deploy'undan (deploy.yml) BAĞIMSIZDIR; K8s'e kendiliğinden
+# UYGULANMAZ — rollout elle: docs/RAG_PGVECTOR.md → "Rollout".
+#
+# Etiket Dockerfile'daki ARG'lardan üretilir (tek kaynak):
+#   ghcr.io/<owner>/elly-postgres-pgvector:<PG sürümü>-alpine-pgvector<sürüm>   (ör. 16.16-alpine-pgvector0.8.7)
+#   + aynı imaj için <etiket>-<sha7>
+# Etiket DEĞİŞMEZDİR: GHCR'da zaten varsa push atlanır (üzerine yazılmaz). Yeni sürüm = Dockerfile'da
+# yeni PG/pgvector değeri = yeni etiket; k8s/2c-postgres.yaml'daki etiket elle güncellenir.
 #
 # Tetikleme: Dockerfile değişince main push'unda veya Actions → "Postgres pgvector Image" → Run workflow
 name: 🐘 Postgres pgvector Image
@@ -16,38 +22,46 @@ on:
       - 'docker/postgres-pgvector/**'
       - '.github/workflows/postgres-pgvector-image.yml'
 
+concurrency:
+  group: postgres-pgvector-image
+  cancel-in-progress: false
+
 permissions:
   contents: read
   packages: write
 
-env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/elly-postgres-pgvector
-  # k8s/2c-postgres.yaml bu etiketi kullanır — PGVECTOR_VERSION değişirse ikisini birlikte güncelle
-  TAG: 16-alpine-pgvector0.8.7
-
 jobs:
   build:
-    name: 🔨 Build, smoke test & push
+    name: 🔨 Build → smoke test → push (aynı imaj)
     runs-on: ubuntu-latest
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v5
 
-      - name: 🔧 Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
+      - name: 🏷️ Etiketi Dockerfile'dan üret
+        id: meta
+        working-directory: docker/postgres-pgvector
+        run: |
+          PG_VER=$(grep -oP '^ARG PG_IMAGE=postgres:\K[0-9]+\.[0-9]+' Dockerfile)
+          PGV=$(grep -oP '^ARG PGVECTOR_VERSION=\K[0-9.]+' Dockerfile)
+          test -n "$PG_VER" && test -n "$PGV" || { echo "Dockerfile ARG'ları okunamadı"; exit 1; }
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/elly-postgres-pgvector"
+          TAG="${PG_VER}-alpine-pgvector${PGV}"
+          {
+            echo "pg_ver=$PG_VER"; echo "pgv=$PGV"; echo "image=$IMAGE"; echo "tag=$TAG"
+            echo "short_sha=${GITHUB_SHA::7}"
+          } >> "$GITHUB_OUTPUT"
+          echo "İmaj: $IMAGE:$TAG"
 
-      - name: 🐳 Build (local, for smoke test)
-        uses: docker/build-push-action@v7
-        with:
-          context: docker/postgres-pgvector
-          platforms: linux/amd64
-          pull: true
-          load: true
-          tags: elly-postgres-pgvector:ci
-          cache-from: type=gha,scope=pgvector
-          cache-to: type=gha,mode=max,scope=pgvector
+      - name: 🐳 Build (tek derleme)
+        run: |
+          docker build --pull --platform linux/amd64 \
+            -t elly-postgres-pgvector:ci docker/postgres-pgvector
 
-      - name: 🧪 Smoke test (musl + CREATE EXTENSION + HNSW cosine)
+      - name: 🧪 Smoke test (sürüm, musl, CREATE EXTENSION, HNSW kosinüs)
+        env:
+          PG_VER: ${{ steps.meta.outputs.pg_ver }}
+          PGV: ${{ steps.meta.outputs.pgv }}
         run: |
           docker run -d --name pg -e POSTGRES_PASSWORD=ci elly-postgres-pgvector:ci
           # TCP ile bekle: init sırasındaki geçici sunucu yalnız unix soketinde dinler
@@ -55,11 +69,11 @@ jobs:
             docker exec pg pg_isready -h 127.0.0.1 -U postgres && break
             sleep 2
           done
+          docker exec pg postgres --version | grep -F " ${PG_VER}"
           docker exec pg sh -c 'ls /lib/ld-musl-*'   # Alpine/musl tabanı korunmuş olmalı
           docker exec pg psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 \
-            -c "SELECT version()" \
             -c "CREATE EXTENSION vector" \
-            -c "SELECT extversion FROM pg_extension WHERE extname = 'vector'" \
+            -c "DO \$\$ BEGIN IF (SELECT extversion FROM pg_extension WHERE extname = 'vector') <> '${PGV}' THEN RAISE EXCEPTION 'pgvector sürümü beklenmiyor'; END IF; END \$\$" \
             -c "CREATE TABLE t (id int, e vector(3))" \
             -c "CREATE INDEX ON t USING hnsw (e vector_cosine_ops)" \
             -c "INSERT INTO t VALUES (1, '[1,0,0]'), (2, '[0,1,0]'), (3, '[0.9,0.1,0]')" \
@@ -74,17 +88,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: 🏷️ Set short SHA
-        id: vars
-        run: echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
-
-      - name: 📤 Push
-        uses: docker/build-push-action@v7
-        with:
-          context: docker/postgres-pgvector
-          platforms: linux/amd64
-          push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ env.TAG }}
-            ${{ env.IMAGE }}:${{ env.TAG }}-${{ steps.vars.outputs.short_sha }}
-          cache-from: type=gha,scope=pgvector
+      - name: 📤 Push (test edilen imajın aynısı; var olan etiketin üzerine yazmaz)
+        env:
+          IMAGE: ${{ steps.meta.outputs.image }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          SHORT_SHA: ${{ steps.meta.outputs.short_sha }}
+        run: |
+          if docker manifest inspect "$IMAGE:$TAG" > /dev/null 2>&1; then
+            echo "::warning::$IMAGE:$TAG zaten var — değişmez etiket, push atlandı. Yeni imaj için Dockerfile'da sürümü değiştirin."
+            exit 0
+          fi
+          for t in "$TAG" "$TAG-$SHORT_SHA"; do
+            docker tag elly-postgres-pgvector:ci "$IMAGE:$t"
+            docker push "$IMAGE:$t"
+          done
+          echo "Digest: $(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$TAG")"

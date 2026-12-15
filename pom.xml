@@ -33,6 +33,7 @@
 		<spring-framework.version>7.0.9</spring-framework.version>
 		<netty.version>4.1.137.Final</netty.version>
 		<jackson-bom.version>2.21.7</jackson-bom.version>
+		<rabbit-amqp-client.version>5.37.0</rabbit-amqp-client.version>
 	</properties>
 	<dependencies>
 

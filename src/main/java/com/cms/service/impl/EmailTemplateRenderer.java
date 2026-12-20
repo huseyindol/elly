@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.stereotype.Component;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
+import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.StringTemplateResolver;
 
@@ -94,11 +95,12 @@ public class EmailTemplateRenderer {
     return ctx;
   }
 
+  /** SpEL motoru şart: yalın TemplateEngine OGNL ister, thymeleaf-spring6 ise OGNL'i getirmez. */
   private static TemplateEngine buildStringEngine(TemplateMode mode) {
     StringTemplateResolver resolver = new StringTemplateResolver();
     resolver.setTemplateMode(mode);
     resolver.setCacheable(false);
-    TemplateEngine engine = new TemplateEngine();
+    TemplateEngine engine = new SpringTemplateEngine();
     engine.setTemplateResolver(resolver);
     return engine;
   }

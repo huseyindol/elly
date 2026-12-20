@@ -14,6 +14,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.cms.config.RabbitMQConfig;
 import com.cms.config.TenantContext;
@@ -87,15 +89,42 @@ public class EmailService implements IEmailService {
         saved.getId(), saved.getRecipient(), TenantContext.getTenantId(),
         mailAccount.getId(), mailAccount.getFromAddress());
 
-    // 3. Tenant ID'yi mesajla birlikte RabbitMQ queue'ya gonder
+    // 3. Tenant ID'yi mesajla birlikte RabbitMQ queue'ya gonder (commit sonrasi)
     String tenantId = TenantContext.getTenantId();
-    rabbitTemplate.convertAndSend(
-        RabbitMQConfig.EMAIL_EXCHANGE,
-        RabbitMQConfig.EMAIL_ROUTING_KEY,
-        new EmailMessage(tenantId, saved.getId()));
+    publishAfterCommit(new EmailMessage(tenantId, saved.getId()));
 
     // 4. DTO dondur
     return toDto(saved);
+  }
+
+  /**
+   * Mesaj commit'ten once giderse consumer EmailLog'u goremez ("bulunamadi") ve mesaji birakir.
+   * Commit sonrasi broker hatasi cagirana firlatilmaz: islem zaten kalici, PENDING kaydi
+   * {@link EmailRescueJob} kuyruga alir. Transaction yoksa (kayit kendi commit'ini yapti) hemen gonderilir.
+   */
+  private void publishAfterCommit(EmailMessage message) {
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      publish(message);
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        try {
+          publish(message);
+        } catch (Exception e) {
+          log.error("Mail kuyruga alinamadi, EmailRescueJob tekrar deneyecek: id={}, tenant={}, hata={}",
+              message.getEmailLogId(), message.getTenantId(), e.getMessage());
+        }
+      }
+    });
+  }
+
+  private void publish(EmailMessage message) {
+    rabbitTemplate.convertAndSend(
+        RabbitMQConfig.EMAIL_EXCHANGE,
+        RabbitMQConfig.EMAIL_ROUTING_KEY,
+        message);
   }
 
   @Override
@@ -152,10 +181,7 @@ public class EmailService implements IEmailService {
 
     // Queue'ya tekrar publish — tenant context istek anindaki context'ten
     String tenantId = TenantContext.getTenantId();
-    rabbitTemplate.convertAndSend(
-        RabbitMQConfig.EMAIL_EXCHANGE,
-        RabbitMQConfig.EMAIL_ROUTING_KEY,
-        new EmailMessage(tenantId, saved.getId()));
+    publishAfterCommit(new EmailMessage(tenantId, saved.getId()));
 
     log.info("Email retry queued: id={}, tenant={}, recipient={}, mailAccountId={}",
         saved.getId(), tenantId, saved.getRecipient(), account.getId());

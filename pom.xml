@@ -236,6 +236,30 @@
 					</excludes>
 				</configuration>
 			</plugin>
+			<!-- Otomatik guvenlik yukseltmesi (VulnGuardian) yalniz derlemeyi denetler; Spring 7 + Boot 3.5
+			     derlenir ama acilmaz. Bu kural derlemeyi dusurur. Boot 4'e gecerken kaldirilacak. -->
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-enforcer-plugin</artifactId>
+				<executions>
+					<execution>
+						<id>spring-framework-boot-uyumu</id>
+						<goals>
+							<goal>enforce</goal>
+						</goals>
+						<configuration>
+							<rules>
+								<bannedDependencies>
+									<excludes>
+										<exclude>org.springframework:*:[7.0.0-M1,)</exclude>
+									</excludes>
+									<message>Spring Framework 7, Spring Boot 3.5 ile calismaz; spring-framework.version'i 7.x'e sabitlemeyin.</message>
+								</bannedDependencies>
+							</rules>
+						</configuration>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.sonarsource.scanner.maven</groupId>
 				<artifactId>sonar-maven-plugin</artifactId>

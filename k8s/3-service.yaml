@@ -84,6 +84,32 @@ spec:
 
 ---
 # ============================================
+# SERVICE - PostgreSQL Tenant 3 (TarifeKıyas)
+# ============================================
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-tenant3
+  namespace: elly
+  labels:
+    app: elly-cms
+    component: database
+    tenant: tenant3
+spec:
+  type: NodePort
+  selector:
+    app: elly-cms
+    component: database
+    tenant: tenant3
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: 5432
+      nodePort: 31435
+      protocol: TCP
+
+---
+# ============================================
 # SERVICE - Zipkin (ClusterIP)
 # ============================================
 apiVersion: v1

@@ -220,3 +220,108 @@ spec:
         resources:
           requests:
             storage: 8Gi
+
+---
+# ============================================
+# STATEFULSET - PostgreSQL Tenant 3 (TarifeKıyas)
+# ============================================
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres-tenant3
+  namespace: elly
+  labels:
+    app: elly-cms
+    component: database
+    tenant: tenant3
+spec:
+  serviceName: postgres-tenant3
+  replicas: 1
+  selector:
+    matchLabels:
+      app: elly-cms
+      component: database
+      tenant: tenant3
+  template:
+    metadata:
+      labels:
+        app: elly-cms
+        component: database
+        tenant: tenant3
+    spec:
+      imagePullSecrets:
+        - name: ghcr-secret
+      containers:
+        - name: postgres
+          image: ghcr.io/huseyindol/elly-postgres-pgvector:16.16-alpine-pgvector0.8.7
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 5432
+              name: postgres
+          envFrom:
+            - configMapRef:
+                name: postgres-tenant3-config
+            - secretRef:
+                name: postgres-tenant3-secret
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          startupProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - elly_tenant3
+            periodSeconds: 5
+            failureThreshold: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - elly_tenant3
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command:
+                - pg_isready
+                - -U
+                - postgres
+                - -d
+                - elly_tenant3
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: postgres-tenant3-data
+              mountPath: /var/lib/postgresql/data
+            - name: init-sql
+              mountPath: /docker-entrypoint-initdb.d/init.sql
+              subPath: init.sql
+      volumes:
+        - name: init-sql
+          configMap:
+            name: postgres-tenant3-config
+            items:
+              - key: init.sql
+                path: init.sql
+  volumeClaimTemplates:
+    - metadata:
+        name: postgres-tenant3-data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: local-path
+        resources:
+          requests:
+            storage: 8Gi

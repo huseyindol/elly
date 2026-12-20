@@ -72,7 +72,8 @@ public class SecurityConfig {
       "https://elly-bw5r3k32la-ew.a.run.app",
       "https://api.huseyindol.com",
       "https://www.huseyindol.com",
-      "https://admin.huseyindol.com");
+      "https://admin.huseyindol.com",
+      "https://tarifekiyas.vercel.app");
 
   // Sadece yazma yetkisi olan domainler (POST, PUT, DELETE)
   // TODO: Burayı ihtiyacınıza göre düzenleyin, şu an örnek olarak localhost:3000
@@ -91,7 +92,8 @@ public class SecurityConfig {
       "https://localhost:5173",
       "https://api.huseyindol.com",
       "https://www.huseyindol.com",
-      "https://admin.huseyindol.com");
+      "https://admin.huseyindol.com",
+      "https://tarifekiyas.vercel.app");
 
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {

@@ -75,16 +75,18 @@ spec:
                     fi
                   }
 
-                  echo "[1/4] Tenant 1"
+                  echo "[1/5] Tenant 1"
                   dump_db tenant1 postgres-tenant1 "$TENANT1_USER" "$TENANT1_DB_NAME" "$TENANT1_PASSWORD"
-                  echo "[2/4] Tenant 2"
+                  echo "[2/5] Tenant 2"
                   dump_db tenant2 postgres-tenant2 "$TENANT2_USER" "$TENANT2_DB_NAME" "$TENANT2_PASSWORD"
+                  echo "[3/5] Tenant 3"
+                  dump_db tenant3 postgres-tenant3 "$TENANT3_USER" "$TENANT3_DB_NAME" "$TENANT3_PASSWORD"
 
-                  echo "[3/4] 3 günden eski backup'lar siliniyor..."
+                  echo "[4/5] 3 günden eski backup'lar siliniyor..."
                   DELETED=$(find /backups/ -name "*.sql.gz" -mtime +3 -print -delete | wc -l)
                   echo "    🗑️  ${DELETED} eski backup silindi"
 
-                  echo "[4/4] Mevcut backup'lar:"
+                  echo "[5/5] Mevcut backup'lar:"
                   ls -lh /backups/*.sql.gz 2>/dev/null || echo "    Backup bulunamadı!"
                   echo "Toplam backup boyutu: $(du -sh /backups/ | cut -f1)"
                   echo "=========================================="
@@ -127,6 +129,22 @@ spec:
                     configMapKeyRef:
                       name: elly-config
                       key: TENANT2_DB_NAME
+                # --- Tenant 3 (kendi secret'i) ---
+                - name: TENANT3_USER
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-tenant3-secret
+                      key: POSTGRES_USER
+                - name: TENANT3_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: postgres-tenant3-secret
+                      key: POSTGRES_PASSWORD
+                - name: TENANT3_DB_NAME
+                  valueFrom:
+                    configMapKeyRef:
+                      name: elly-config
+                      key: TENANT3_DB_NAME
               resources:
                 requests:
                   cpu: "50m"

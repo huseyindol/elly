@@ -42,6 +42,7 @@ data:
   # TENANT{n}_FRONTEND_URL pattern'i ile yeni tenant eklendiğinde tek satır eklenir.
   TENANT1_FRONTEND_URL: "https://www.huseyindol.com"
   TENANT2_FRONTEND_URL: "https://www.huseyindol.com"
+  TENANT3_FRONTEND_URL: "https://tarifekiyas.vercel.app"
   # Global fallback — per-tenant değer yoksa kullanılır (yeni tenant set edilmeden
   # önceki güvenlik ağı). Tipik kullanımda gerek olmaz.
   TENANT_FRONTEND_URL: "https://www.huseyindol.com"
@@ -57,6 +58,12 @@ data:
   TENANT2_DB_PORT: "5432"
   TENANT2_DB_NAME: "elly_tenant2"
   TENANT2_DB_SCHEMA: "public"
+
+  # --- Tenant 3 Database (TarifeKıyas) ---
+  TENANT3_DB_HOST: "postgres-tenant3"
+  TENANT3_DB_PORT: "5432"
+  TENANT3_DB_NAME: "elly_tenant3"
+  TENANT3_DB_SCHEMA: "public"
 
   # --- Redis Cache ---
   REDIS_HOST: "redis"
@@ -135,6 +142,27 @@ metadata:
     tenant: tenant2
 data:
   POSTGRES_DB: "elly_tenant2"
+  PGDATA: "/var/lib/postgresql/data/pgdata"
+  POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
+  # PostgreSQL ilk açılışta bu SQL'i otomatik çalıştırır
+  init.sql: |
+    CREATE SCHEMA IF NOT EXISTS public;
+
+---
+# ============================================
+# CONFIGMAP - PostgreSQL Tenant 3 (TarifeKıyas)
+# ============================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-tenant3-config
+  namespace: elly
+  labels:
+    app: elly-cms
+    component: database
+    tenant: tenant3
+data:
+  POSTGRES_DB: "elly_tenant3"
   PGDATA: "/var/lib/postgresql/data/pgdata"
   POSTGRES_INITDB_ARGS: "-E UTF8 --locale=en_US.UTF-8"
   # PostgreSQL ilk açılışta bu SQL'i otomatik çalıştırır

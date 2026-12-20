@@ -3,6 +3,18 @@
 Bu dosya projedeki orta ve büyük ölçekli geliştirmelerin kaydını tutar.
 Her ajan (Claude, Antigravity) bu dosyayı okuyarak projenin geçmişini anlayabilir.
 
+## [2026-12-20] Tenant 3 (`elly_tenant3` — TarifeKıyas) Eklendi
+**Tip:** ✨ Altyapı / Multi-Tenancy | **Boyut:** Orta
+
+### Özet
+- TarifeKıyas (`https://tarifekiyas.vercel.app`) için `tenant1` ve `tenant2`'den tamamen izole `tenant3` (`elly_tenant3`) veritabanı tanımlandı.
+- `application.properties`: `app.tenants.datasources.tenant3.*` (`TENANT3_DB_*`, `TENANT3_FRONTEND_URL`).
+- `SecurityConfig.java`: `ALL_DOMAINS` ve `WRITE_DOMAINS` listelerine `https://tarifekiyas.vercel.app` eklendi.
+- `k8s/`: `1-configmap.yaml`, `1-secret.template.yaml`, `2c-postgres.yaml` (`ghcr.io/huseyindol/elly-postgres-pgvector:16.16-alpine-pgvector0.8.7`, `8Gi` `local-path`), `3-service.yaml` (`NodePort` `31435`), `7-backup-cronjob.yaml` (`[3/5] Tenant 3`).
+- Canlı K3s üzerinde `postgres-tenant3-0`, `elly-config` / `elly-secret` (`APP_TENANTS_DATASOURCES_TENANT3_*`), şema + `pgvector` + RBAC seed + `huseyindol` (`SUPER_ADMIN`) hesabı ve gece 03:00 yedeği etkinleştirildi.
+
+---
+
 ## [2026-12-09 (3)] RAG cevabı için ayrı hızlı model
 **Tip:** 🐛 Düzeltme | **Boyut:** Küçük
 

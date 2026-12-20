@@ -172,11 +172,8 @@ public class ChatGroupController implements IChatGroupController {
 
 ## SecurityConfig — WebSocket Path
 ```java
-// ❌ Bu çalışmaz (MvcRequestMatcher, SockJS handler'ı bulamaz)
-.requestMatchers("/ws/**").permitAll()
-
-// ✅ Doğru
-.requestMatchers(AntPathRequestMatcher.antMatcher("/ws/**")).permitAll()
+// Yalnız path'e bakılır (SockJS handler'ı MVC mapping'de kayıtlı değildir)
+.requestMatchers(PathPatternRequestMatcher.pathPattern("/ws/**")).permitAll()
 ```
 
 ## PostgreSQL Cursor Pagination

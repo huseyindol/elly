@@ -53,8 +53,8 @@ import com.cms.repository.PostRepository;
 import com.cms.service.IAiRagService;
 import com.cms.service.IAiService;
 import com.cms.util.RagTextChunker;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -327,12 +327,12 @@ public class AiRagService implements IAiRagService {
     }
     LinkedHashSet<Long> cited = new LinkedHashSet<>();
     for (JsonNode c : node.path("citations")) {
-      Long id = c.isIntegralNumber() ? Long.valueOf(c.asLong()) : parseId(c.asText(""));
+      Long id = c.isIntegralNumber() ? Long.valueOf(c.asLong()) : parseId(c.asString(""));
       if (id != null && allowed.contains(id)) {
         cited.add(id);
       }
     }
-    String answer = toPlainText(node.path("answer").asText(""));
+    String answer = toPlainText(node.path("answer").asString(""));
     Matcher m = INLINE_CITATION.matcher(answer);
     while (m.find()) {
       Long id = parseId(m.group(1));

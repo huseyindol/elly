@@ -35,7 +35,7 @@ import com.cms.service.TotpService;
 import com.cms.util.AesEncryptor;
 import com.cms.util.JwtUtil;
 import com.cms.util.UserUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

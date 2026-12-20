@@ -6,10 +6,10 @@ alwaysApply: true
 # Elly CMS - Proje Baglami
 
 ## Genel Bakis
-Elly, Spring Boot 3.5.7 ve Java 21 ile gelistirilen multi-tenant bir CMS (Content Management System) backend uygulamasidir. Database-per-tenant mimarisi ile her tenant icin ayri PostgreSQL veritabani kullanir.
+Elly, Spring Boot 4.2.1 ve Java 21 ile gelistirilen multi-tenant bir CMS (Content Management System) backend uygulamasidir. Database-per-tenant mimarisi ile her tenant icin ayri PostgreSQL veritabani kullanir.
 
 ## Teknoloji Stack
-- **Framework:** Spring Boot 3.5.7, Java 21
+- **Framework:** Spring Boot 4.2.1, Java 21
 - **Veritabani:** PostgreSQL (multi-tenant, database-per-tenant)
 - **ORM:** Hibernate / Spring Data JPA
 - **Auth:** JWT (JWE encrypted) + OAuth2 (Google, Facebook, GitHub)
@@ -88,7 +88,7 @@ Cogu entity `BaseEntity` sinifini extend eder: `id` (Long, IDENTITY), `createdAt
 - 10 cache ismi: pages, posts, components, widgets, banners, formDefinitions, formSubmissions, comments, ratings, cmsContents
 - `GracefulCacheErrorHandler`: Redis down oldugunda uygulama calismaya devam eder, veri DB'den okunur
 - `CacheController` (`/api/v1/cache`): Tenant-bazli cache istatistikleri ve temizleme (SCAN komutu ile)
-- Serialization: `GenericJackson2JsonRedisSerializer` + `JavaTimeModule` (LocalDateTime/Date uyumu)
+- Serialization: `GenericJacksonJsonRedisSerializer` (Jackson 3; tarih destegi yerlesik)
 
 ## Auth Akisi
 - JWT + JWE (encrypted), `tokenVersion` ile token invalidation

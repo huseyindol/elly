@@ -18,7 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
-import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 
@@ -43,8 +43,7 @@ public class SecurityConfig {
 
   @Bean
   public DaoAuthenticationProvider authenticationProvider() {
-    DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider();
-    authProvider.setUserDetailsService(userDetailsService);
+    DaoAuthenticationProvider authProvider = new DaoAuthenticationProvider(userDetailsService);
     authProvider.setPasswordEncoder(passwordEncoder());
     return authProvider;
   }
@@ -150,14 +149,10 @@ public class SecurityConfig {
             .requestMatchers("/api/v1/auth/**").permitAll()
             .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/api-docs/**", "/v3/api-docs/**").permitAll()
             .requestMatchers("/actuator/**").permitAll()
-            // AntPathRequestMatcher kullanilir cunku Spring Security 6 + Spring MVC kombinasyonunda
-            // requestMatchers(String) MvcRequestMatcher olusturur. SockJS handler'i
-            // RequestMappingHandlerMapping'de kayitli olmadigi icin /ws/info eslesemiyor
-            // ve anyRequest().authenticated() kuralina dusuyor → 401.
-            // AntPathRequestMatcher dogrudan path stringi karsilastirir, MVC mapping aramaz.
-            .requestMatchers(AntPathRequestMatcher.antMatcher("/ws/**")).permitAll()
+            // SockJS ucu (/ws/info dahil) — yalniz path'e bakilir, MVC mapping aranmaz.
+            .requestMatchers(PathPatternRequestMatcher.pathPattern("/ws/**")).permitAll()
             // Raw WebSocket ucu (macOS ajanı) — auth STOMP CONNECT interceptor'ında.
-            .requestMatchers(AntPathRequestMatcher.antMatcher("/ws-native/**")).permitAll()
+            .requestMatchers(PathPatternRequestMatcher.pathPattern("/ws-native/**")).permitAll()
             .anyRequest().authenticated())
         .exceptionHandling(exceptions -> exceptions
             .authenticationEntryPoint((request, response, authException) -> {

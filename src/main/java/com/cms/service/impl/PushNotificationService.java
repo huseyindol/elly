@@ -32,7 +32,7 @@ import com.cms.dto.DtoPushDeviceResponse;
 import com.cms.entity.PushDeviceToken;
 import com.cms.exception.BadRequestException;
 import com.cms.repository.PushDeviceTokenRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

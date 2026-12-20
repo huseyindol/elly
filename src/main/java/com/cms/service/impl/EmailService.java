@@ -29,8 +29,8 @@ import com.cms.exception.ValidationException;
 import com.cms.repository.EmailLogRepository;
 import com.cms.service.IEmailService;
 import com.cms.service.IMailAccountService;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,7 +62,7 @@ public class EmailService implements IEmailService {
     if (request.getDynamicData() != null && !request.getDynamicData().isEmpty()) {
       try {
         payloadJson = objectMapper.writeValueAsString(request.getDynamicData());
-      } catch (JsonProcessingException e) {
+      } catch (JacksonException e) {
         log.error("Failed to serialize dynamicData: {}", e.getMessage());
         throw new ValidationException("Dinamik veri JSON'a cevrilemedi: " + e.getMessage(), e);
       }

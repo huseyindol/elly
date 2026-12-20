@@ -118,7 +118,7 @@ public class XxxQueueService {
 
 ## Kritik Kurallar
 
-1. **Mesaj formatı:** Jackson2JsonMessageConverter — tüm mesajlar JSON
+1. **Mesaj formatı:** JacksonJsonMessageConverter — tüm mesajlar JSON
 2. **TenantContext:** Consumer başında `setTenantId()`, finally'de `clear()` — ZORUNLU
 3. **Retry:** Doğrudan ana queue'ya değil, retry-exchange'e gönder (TTL gecikmesi için)
 4. **DLQ:** Max retry aşılınca mesaj otomatik DLQ'ya düşer (ana queue'nun DLX argümanı sayesinde)

@@ -55,7 +55,7 @@ import com.cms.service.IFormDefinitionService;
 import com.cms.service.IMailAccountService;
 import com.cms.service.INotificationService;
 import com.cms.service.form.ConditionEvaluator;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 class MailFormV3Test {
 

@@ -87,7 +87,7 @@ Auth Flow (OAuth2 KALDIRILDI — 7e160df):
 
 ### Aktif Teknoloji Stack
 
-- **Runtime:** Java 21, Spring Boot 3.5.7
+- **Runtime:** Java 21, Spring Boot 4.2.1
 - **DB:** PostgreSQL (database-per-tenant: tenant1, tenant2 — basedb YOK, strict routing)
 - **Cache:** Redis (`auth:user:{username}` TTL=30dk, genel cache TTL=10dk)
 - **Queue:** RabbitMQ (email-queue, email-retry-queue, email-dlq)

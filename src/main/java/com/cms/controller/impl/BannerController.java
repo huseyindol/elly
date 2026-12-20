@@ -29,7 +29,7 @@ import com.cms.entity.RootEntityResponse;
 import com.cms.exception.BadRequestException;
 import com.cms.mapper.BannerMapper;
 import com.cms.service.IBannerService;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 

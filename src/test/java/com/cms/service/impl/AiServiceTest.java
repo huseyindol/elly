@@ -47,7 +47,7 @@ import com.cms.exception.BadRequestException;
 import com.cms.repository.AiQuotaRepository;
 import com.cms.repository.AiUsageLogRepository;
 import com.cms.service.impl.AiService.AiServiceException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import java.util.Optional;
 
 class AiServiceTest {

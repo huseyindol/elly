@@ -67,7 +67,7 @@
 
 ### B4 — zipkin + redisinsight eksik
 - `6-monitoring.yaml` 4 deployment tanımlıyor: prometheus, grafana, **zipkin**, **redisinsight**. Canlıda ilk ikisi var.
-- **Etki:** distributed tracing (`application.properties` → `management.zipkin.tracing.endpoint`) ve Redis GUI çalışmıyor. App zipkin'e span gönderemeyip log gürültüsü üretebilir; fonksiyonel kritik değil.
+- **Etki:** distributed tracing (`application.properties` → `management.tracing.export.zipkin.endpoint`) ve Redis GUI çalışmıyor. App zipkin'e span gönderemeyip log gürültüsü üretebilir; fonksiyonel kritik değil.
 - **Çözüm:** istiyorsan `kubectl apply -f k8s/6-monitoring.yaml`; istemiyorsan monitoring'den çıkar (gereksiz tanım kalmasın).
 
 ### B5 — ingress drift (admin host) ⚠️

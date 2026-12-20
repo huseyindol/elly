@@ -44,7 +44,7 @@ Eger mevcut kodun bu kurala uymadigi gorulurse (orn. feature-package mevcut) kul
 Coklu agent rolleri, is akislari ve dosya haritasi icin repo kokundeki **[`AGENTS.md`](./AGENTS.md)** dosyasina bak. Cursor odakli kisa workflow'lar **[`.agents/workflows/`](./.agents/workflows/)** altinda; uzun tanimlar bu repoda **`.claude/agents/`** icinde kalir (tek kaynak).
 
 ## Proje Ozeti
-Spring Boot 3.5.7 tabanli multi-tenant CMS. Java 21, PostgreSQL (database-per-tenant), Redis cache, RabbitMQ, JWT auth (JWE-encrypted) + istege bagli 2FA (TOTP), WebRTC arama sinyallesme (Faz 1), sosyal giris (Google/GitHub — yalniz tenant-site, code takasi backend'de).
+Spring Boot 4.2.1 tabanli multi-tenant CMS. Java 21, PostgreSQL (database-per-tenant), Redis cache, RabbitMQ, JWT auth (JWE-encrypted) + istege bagli 2FA (TOTP), WebRTC arama sinyallesme (Faz 1), sosyal giris (Google/GitHub — yalniz tenant-site, code takasi backend'de).
 
 ## Mimari
 - **Pattern:** Monolith, katmanli mimari
@@ -94,7 +94,7 @@ Spring Boot 3.5.7 tabanli multi-tenant CMS. Java 21, PostgreSQL (database-per-te
 ## Mesaj Kuyrugu
 - **RabbitMQ** ile asenkron mail gonderimi
 - **Queue'lar:** email-queue, email-retry-queue (TTL=30sn), email-dead-letter-queue
-- **Serialization:** Jackson2JsonMessageConverter
+- **Serialization:** JacksonJsonMessageConverter
 - **Consumer'da TenantContext:** Baslangicta `setTenantId()`, finally'de `clear()` — ZORUNLU
 
 ## Chat Sistemi

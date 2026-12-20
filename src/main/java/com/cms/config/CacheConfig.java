@@ -12,20 +12,22 @@ import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSerializer;
+import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
-import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
-import com.fasterxml.jackson.datatype.hibernate6.Hibernate6Module;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.databind.DefaultTyping;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.SerializationFeature;
+import tools.jackson.databind.cfg.DateTimeFeature;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
+import tools.jackson.datatype.hibernate7.Hibernate7Module;
 
 @Configuration
 @EnableCaching
@@ -43,31 +45,32 @@ public class CacheConfig implements CachingConfigurer {
   }
 
   private ObjectMapper createRedisObjectMapper() {
-    Hibernate6Module hibernateModule = new Hibernate6Module();
-    hibernateModule.configure(Hibernate6Module.Feature.FORCE_LAZY_LOADING, false);
-    hibernateModule.configure(Hibernate6Module.Feature.SERIALIZE_IDENTIFIER_FOR_LAZY_NOT_LOADED_OBJECTS, false);
-    hibernateModule.configure(Hibernate6Module.Feature.REPLACE_PERSISTENT_COLLECTIONS, true);
+    Hibernate7Module hibernateModule = new Hibernate7Module();
+    hibernateModule.configure(Hibernate7Module.Feature.FORCE_LAZY_LOADING, false);
+    hibernateModule.configure(Hibernate7Module.Feature.SERIALIZE_IDENTIFIER_FOR_LAZY_NOT_LOADED_OBJECTS, false);
+    hibernateModule.configure(Hibernate7Module.Feature.REPLACE_PERSISTENT_COLLECTIONS, true);
 
-    ObjectMapper mapper = new ObjectMapper();
-    mapper.registerModule(new JavaTimeModule());
-    mapper.registerModule(hibernateModule);
-    mapper.disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
-    mapper.disable(SerializationFeature.FAIL_ON_EMPTY_BEANS);
-    mapper.disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-    mapper.addMixIn(com.cms.entity.Component.class, ComponentMixIn.class);
-    mapper.addMixIn(com.cms.entity.Comment.class, CommentMixIn.class);
-    mapper.activateDefaultTyping(
-        BasicPolymorphicTypeValidator.builder()
-            .allowIfBaseType(Object.class)
-            .build(),
-        ObjectMapper.DefaultTyping.NON_FINAL,
-        JsonTypeInfo.As.PROPERTY);
-    return mapper;
+    // Jackson 2 varsayilanlari: Redis'teki mevcut kayitlarin bicimi korunur (surum gecisinde ortak Redis).
+    return JsonMapper.builder()
+        .configureForJackson2()
+        .addModule(hibernateModule)
+        .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
+        .disable(SerializationFeature.FAIL_ON_EMPTY_BEANS)
+        .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+        .addMixIn(com.cms.entity.Component.class, ComponentMixIn.class)
+        .addMixIn(com.cms.entity.Comment.class, CommentMixIn.class)
+        .activateDefaultTyping(
+            BasicPolymorphicTypeValidator.builder()
+                .allowIfBaseType(Object.class)
+                .build(),
+            DefaultTyping.NON_FINAL,
+            JsonTypeInfo.As.PROPERTY)
+        .build();
   }
 
   @Bean
   public RedisCacheConfiguration redisCacheConfiguration() {
-    GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer(
+    GenericJacksonJsonRedisSerializer jsonSerializer = new GenericJacksonJsonRedisSerializer(
         createRedisObjectMapper());
 
     return RedisCacheConfiguration.defaultCacheConfig()
@@ -96,7 +99,7 @@ public class CacheConfig implements CachingConfigurer {
 
   @Bean
   public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
-    GenericJackson2JsonRedisSerializer jsonSerializer = new GenericJackson2JsonRedisSerializer(
+    GenericJacksonJsonRedisSerializer jsonSerializer = new GenericJacksonJsonRedisSerializer(
         createRedisObjectMapper());
     RedisTemplate<String, Object> template = new RedisTemplate<>();
     template.setConnectionFactory(connectionFactory);

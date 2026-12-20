@@ -33,8 +33,8 @@ CacheConfig'de `computePrefixWith` tanımlı:
 ## Serializasyon
 
 - Key: `StringRedisSerializer`
-- Value: `GenericJackson2JsonRedisSerializer` (polymorphic type info aktif)
-- Hibernate6Module: lazy-loaded proxy'ler JSON'a dönüşürken hata vermez
+- Value: `GenericJacksonJsonRedisSerializer` (polymorphic type info aktif)
+- Hibernate7Module: lazy-loaded proxy'ler JSON'a dönüşürken hata vermez
 - MixIn'ler: circular reference'ları kırmak için (Component ↔ Page, Comment ↔ parentComment)
 
 ## Varsayılan TTL

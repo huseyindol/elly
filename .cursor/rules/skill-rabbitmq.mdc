@@ -35,4 +35,4 @@ Max retry asildiginda: FAILED + DLQ
 2. **Retry:** `rabbitTemplate.convertAndSend(RETRY_EXCHANGE, ROUTING_KEY, message)` — dogrudan ana queue'ya degil
 3. **MAX_RETRY_COUNT = 3** asilinca FAILED + DLQ
 4. **Idempotency:** Ayni mesaj birden fazla islenebilir
-5. **Serialization:** Jackson2JsonMessageConverter
+5. **Serialization:** JacksonJsonMessageConverter

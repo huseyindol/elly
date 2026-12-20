@@ -29,8 +29,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -206,8 +206,8 @@ public class AuthController extends BaseController implements IAuthController {
         if (buf.length > 0) {
           JsonNode node = LOGOUT_MAPPER.readTree(new String(buf, StandardCharsets.UTF_8));
           JsonNode rt = node.get("refreshToken");
-          if (rt != null && rt.isTextual() && !rt.asText().isBlank()) {
-            return rt.asText();
+          if (rt != null && rt.isString() && !rt.asString("").isBlank()) {
+            return rt.asString("");
           }
         }
       } catch (Exception ignored) {

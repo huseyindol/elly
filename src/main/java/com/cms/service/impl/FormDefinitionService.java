@@ -20,8 +20,8 @@ import com.cms.exception.ValidationException;
 import com.cms.repository.FormDefinitionRepository;
 import com.cms.repository.FormSubmissionRepository;
 import com.cms.service.IFormDefinitionService;
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 
@@ -116,7 +116,7 @@ public class FormDefinitionService implements IFormDefinitionService {
       String oldJson = objectMapper.writeValueAsString(oldSchema);
       String newJson = objectMapper.writeValueAsString(newSchema);
       return !oldJson.equals(newJson);
-    } catch (JsonProcessingException e) {
+    } catch (JacksonException e) {
       // If serialization fails, assume schema changed
       return true;
     }

@@ -13,8 +13,8 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import com.cms.exception.BadRequestException;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -77,18 +77,18 @@ public class OAuthProviderClient {
     form.add("grant_type", "authorization_code");
 
     JsonNode tokenResponse = postForJson("https://oauth2.googleapis.com/token", form, null);
-    String idToken = tokenResponse.path("id_token").asText(null);
+    String idToken = tokenResponse.path("id_token").asString(null);
     if (idToken == null) {
-      log.warn("Google token yanıtında id_token yok: {}", tokenResponse.path("error").asText(""));
+      log.warn("Google token yanıtında id_token yok: {}", tokenResponse.path("error").asString(""));
       throw new BadRequestException("Google girişi doğrulanamadı. Lütfen tekrar deneyin.");
     }
 
     JsonNode claims = decodeJwtPayload(idToken);
     // TLS ile doğrudan Google'dan geldi; yine de aud/iss/email_verified doğrula.
-    if (!googleClientId.equals(claims.path("aud").asText(""))) {
+    if (!googleClientId.equals(claims.path("aud").asString(""))) {
       throw new BadRequestException("Google token doğrulaması başarısız (aud)");
     }
-    String iss = claims.path("iss").asText("");
+    String iss = claims.path("iss").asString("");
     if (!"https://accounts.google.com".equals(iss) && !"accounts.google.com".equals(iss)) {
       throw new BadRequestException("Google token doğrulaması başarısız (iss)");
     }
@@ -96,16 +96,16 @@ public class OAuthProviderClient {
       throw new BadRequestException("Google hesabınızın e-postası doğrulanmamış");
     }
 
-    String email = claims.path("email").asText(null);
+    String email = claims.path("email").asString(null);
     if (email == null || email.isBlank()) {
       throw new BadRequestException("Google hesabınızdan e-posta alınamadı");
     }
     return new SocialProfile(
         "google",
-        claims.path("sub").asText(),
+        claims.path("sub").asString(""),
         email.toLowerCase(),
-        claims.path("given_name").asText(null),
-        claims.path("family_name").asText(null),
+        claims.path("given_name").asString(null),
+        claims.path("family_name").asString(null),
         email.substring(0, email.indexOf('@')));
   }
 
@@ -121,9 +121,9 @@ public class OAuthProviderClient {
     form.add("redirect_uri", redirectUri);
 
     JsonNode tokenResponse = postForJson("https://github.com/login/oauth/access_token", form, null);
-    String accessToken = tokenResponse.path("access_token").asText(null);
+    String accessToken = tokenResponse.path("access_token").asString(null);
     if (accessToken == null) {
-      log.warn("GitHub token yanıtında access_token yok: {}", tokenResponse.path("error").asText(""));
+      log.warn("GitHub token yanıtında access_token yok: {}", tokenResponse.path("error").asString(""));
       throw new BadRequestException("GitHub girişi doğrulanamadı. Lütfen tekrar deneyin.");
     }
 
@@ -135,8 +135,8 @@ public class OAuthProviderClient {
           "GitHub hesabınızdan doğrulanmış bir e-posta alınamadı. GitHub ayarlarından e-postanızı doğrulayın/görünür yapın.");
     }
 
-    String login = userJson.path("login").asText("");
-    String name = userJson.path("name").asText("");
+    String login = userJson.path("login").asString("");
+    String name = userJson.path("name").asString("");
     String firstName = null;
     String lastName = null;
     if (!name.isBlank()) {
@@ -146,7 +146,7 @@ public class OAuthProviderClient {
     }
     return new SocialProfile(
         "github",
-        userJson.path("id").asText(),
+        userJson.path("id").asString(""),
         email.toLowerCase(),
         firstName,
         lastName,
@@ -165,10 +165,10 @@ public class OAuthProviderClient {
             continue;
           }
           if (e.path("primary").asBoolean(false)) {
-            return e.path("email").asText(null);
+            return e.path("email").asString(null);
           }
           if (verified == null) {
-            verified = e.path("email").asText(null);
+            verified = e.path("email").asString(null);
           }
         }
         if (verified != null) {
@@ -178,7 +178,7 @@ public class OAuthProviderClient {
     } catch (Exception e) {
       log.warn("GitHub /user/emails okunamadı: {}", e.getMessage());
     }
-    String profileEmail = userJson.path("email").asText(null);
+    String profileEmail = userJson.path("email").asString(null);
     return (profileEmail != null && !profileEmail.isBlank()) ? profileEmail : null;
   }
 

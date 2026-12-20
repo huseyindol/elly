@@ -11,7 +11,7 @@ import com.cms.repository.ChatGroupRepository;
 import com.cms.repository.UserRepository;
 import com.cms.util.ChatTopics;
 import com.cms.util.JwtUtil;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Configuration;

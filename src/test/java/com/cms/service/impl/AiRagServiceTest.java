@@ -55,7 +55,7 @@ import com.cms.repository.PostRepository;
 import com.cms.service.IAiService;
 import com.cms.service.impl.AiRagService.RagAnswer;
 import com.cms.service.impl.AiService.AiServiceException;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 
 class AiRagServiceTest {
 

@@ -54,8 +54,8 @@ import com.cms.exception.ResourceNotFoundException;
 import com.cms.repository.AiQuotaRepository;
 import com.cms.repository.AiUsageLogRepository;
 import com.cms.service.IAiService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -249,9 +249,9 @@ public class AiService implements IAiService {
     try {
       JsonNode node = objectMapper.readTree(raw);
       DtoAiSeoResponse result = DtoAiSeoResponse.builder()
-          .seoTitle(node.path("seoTitle").asText("").trim())
-          .seoDescription(node.path("seoDescription").asText("").trim())
-          .seoKeywords(node.path("seoKeywords").asText("").trim())
+          .seoTitle(node.path("seoTitle").asString("").trim())
+          .seoDescription(node.path("seoDescription").asString("").trim())
+          .seoKeywords(node.path("seoKeywords").asString("").trim())
           .build();
       recordSuccess(call.logEntry(), toJsonSafe(result));
       return result;
@@ -359,10 +359,10 @@ public class AiService implements IAiService {
     try {
       JsonNode node = objectMapper.readTree(raw);
       DtoAiBlogInfoResponse result = DtoAiBlogInfoResponse.builder()
-          .description(node.path("description").asText("").trim())
-          .category(node.path("category").asText("").trim())
-          .readingTime(node.path("readingTime").asText("").trim())
-          .imagePrompt(node.path("imagePrompt").asText("").trim())
+          .description(node.path("description").asString("").trim())
+          .category(node.path("category").asString("").trim())
+          .readingTime(node.path("readingTime").asString("").trim())
+          .imagePrompt(node.path("imagePrompt").asString("").trim())
           .build();
       recordSuccess(call.logEntry(), toJsonSafe(result));
       return result;
@@ -1042,19 +1042,19 @@ public class AiService implements IAiService {
     if (root == null) {
       return null;
     }
-    if (root.hasNonNull("output_text") && !root.path("output_text").asText("").isBlank()) {
-      return root.path("output_text").asText();
+    if (root.hasNonNull("output_text") && !root.path("output_text").asString("").isBlank()) {
+      return root.path("output_text").asString("");
     }
     JsonNode steps = root.path("steps");
     if (steps.isArray()) {
       StringBuilder sb = new StringBuilder();
       for (JsonNode step : steps) {
-        if ("model_output".equals(step.path("type").asText())) {
+        if ("model_output".equals(step.path("type").asString(""))) {
           JsonNode contents = step.path("content");
           if (contents.isArray()) {
             for (JsonNode item : contents) {
-              if ("text".equals(item.path("type").asText()) || item.hasNonNull("text")) {
-                sb.append(item.path("text").asText(""));
+              if ("text".equals(item.path("type").asString("")) || item.hasNonNull("text")) {
+                sb.append(item.path("text").asString(""));
               }
             }
           }
@@ -1069,7 +1069,7 @@ public class AiService implements IAiService {
     if (candidates.isArray() && !candidates.isEmpty()) {
       JsonNode parts = candidates.get(0).path("content").path("parts");
       if (parts.isArray() && !parts.isEmpty()) {
-        return parts.get(0).path("text").asText(null);
+        return parts.get(0).path("text").asString(null);
       }
     }
     return null;
@@ -1261,7 +1261,7 @@ public class AiService implements IAiService {
       JsonNode root = objectMapper.readTree(sanitizedBody);
       JsonNode errNode = root.isArray() && !root.isEmpty() ? root.get(0).path("error") : root.path("error");
       if (!errNode.isMissingNode() && errNode.hasNonNull("message")) {
-        return truncate(errNode.path("message").asText("").trim(), 400);
+        return truncate(errNode.path("message").asString("").trim(), 400);
       }
     } catch (Exception ignored) {
       // ignore non-json error body

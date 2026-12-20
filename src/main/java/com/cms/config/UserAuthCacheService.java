@@ -1,7 +1,7 @@
 package com.cms.config;
 
 import com.cms.dto.CachedUserDetails;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 

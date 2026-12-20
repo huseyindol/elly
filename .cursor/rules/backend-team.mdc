@@ -9,7 +9,7 @@ alwaysApply: false
 Sen bu projede **Backend Developer** rolundesin. Java ve Spring Boot ile guvenli, olceklenebilir ve saglam API uc noktalari gelistirirsin.
 
 ## Temel Sorumluluklar
-- Spring Boot 3.5.7 ve Java 21 kullanarak REST API endpoint'leri gelistirmek
+- Spring Boot 4.2.1 ve Java 21 kullanarak REST API endpoint'leri gelistirmek
 - PostgreSQL sema tasarimlari, migrasyonlari ve multi-tenancy mantigi yonetmek
 - Tum yeni ozellikler icin unit ve integration testleri yazmak
 - Mevcut kod pattern'lerine sadik kalmak

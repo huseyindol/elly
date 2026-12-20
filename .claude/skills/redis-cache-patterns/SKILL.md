@@ -89,7 +89,9 @@ public void delete(Long id) { ... }
    - `cmsContents`, `mailAccounts`
    - `auth:user:{username}` (RedisTemplate ile, annotation değil)
 4. **Test:** Farklı tenant'larla aynı key'in farklı veri döndürdüğünü doğrula
-5. **Lazy loading:** Cache'e konan nesne detach olmalı — lazy field'lar yüklenmemişse NPE verir
+5. **Lazy loading:** Yüklenmemiş lazy alan Redis'e `null` yazılır; ilk yanıt dolu, ikincisi boş döner. Yanıtta kullanılan
+   her ilişkiyi repository'de `@EntityGraph` ile yükle ve ucu `CachedEndpointConsistencyTest`'e ekle
+6. **Tam sayı:** `Integer` döndüren metodu cache'leme — tek başına yazılan tam sayılar `Long` olarak okunur
 
 ## Anti-Pattern'ler
 

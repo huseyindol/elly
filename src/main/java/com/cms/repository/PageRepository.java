@@ -14,7 +14,7 @@ import com.cms.entity.Page;
 
 public interface PageRepository extends JpaRepository<Page, Long> {
   @EntityGraph(attributePaths = { "components", "components.banners", "components.widgets", "components.widgets.posts",
-      "components.widgets.banners", "seoInfo" })
+      "components.widgets.banners", "components.forms", "seoInfo" })
   Optional<Page> findBySlug(String slug);
 
   @Override

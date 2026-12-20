@@ -34,13 +34,13 @@ public class CommentService implements ICommentService {
   @Override
   @Cacheable(value = "comments", key = "'byPost-' + #postId")
   public List<Comment> getCommentsByPostId(Long postId) {
-    return commentRepository.findByPostId(postId);
+    return withReplies(commentRepository.findByPostId(postId));
   }
 
   @Override
   @Cacheable(value = "comments", key = "'topByPost-' + #postId")
   public List<Comment> getTopLevelCommentsByPostId(Long postId) {
-    return commentRepository.findByPostIdAndParentCommentIsNull(postId);
+    return withReplies(commentRepository.findByPostIdAndParentCommentIsNull(postId));
   }
 
   @Override
@@ -54,8 +54,16 @@ public class CommentService implements ICommentService {
   @Override
   @Cacheable(value = "comments", key = "#id")
   public Comment getCommentById(Long id) {
-    return commentRepository.findById(id)
+    Comment comment = commentRepository.findById(id)
         .orElseThrow(() -> new ResourceNotFoundException("Comment", id));
+    withReplies(comment.getSubComments());
+    return comment;
+  }
+
+  /** subComments LAZY: yanıt ağacı yüklenmeden önbelleğe girerse Redis'ten boş döner. */
+  private static List<Comment> withReplies(List<Comment> comments) {
+    comments.forEach(comment -> withReplies(comment.getSubComments()));
+    return comments;
   }
 
 }

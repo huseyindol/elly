@@ -26,14 +26,26 @@ public interface FormDefinitionRepository extends JpaRepository<FormDefinition, 
   @NonNull
   Optional<FormDefinition> findById(@NonNull Long id);
 
+  @Override
+  @EntityGraph(attributePaths = {"senderMailAccount"})
+  @NonNull
+  List<FormDefinition> findAll();
+
+  @Override
+  @EntityGraph(attributePaths = {"senderMailAccount"})
+  @NonNull
+  Page<FormDefinition> findAll(@NonNull Pageable pageable);
+
   List<FormDefinition> findByActiveTrue();
 
   Optional<FormDefinition> findByTitleAndVersion(String title, Integer version);
 
   @Query("SELECT f FROM FormDefinition f WHERE f.active = true ORDER BY f.title")
+  @EntityGraph(attributePaths = {"senderMailAccount"})
   List<FormDefinition> findAllActive();
 
   @Query("SELECT f FROM FormDefinition f WHERE f.active = true")
+  @EntityGraph(attributePaths = {"senderMailAccount"})
   Page<FormDefinition> findAllActivePaged(Pageable pageable);
 
   @Query("SELECT f FROM FormDefinition f WHERE LOWER(f.title) LIKE LOWER(CONCAT('%', :title, '%'))")

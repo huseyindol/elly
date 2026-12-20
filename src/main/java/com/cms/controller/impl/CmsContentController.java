@@ -82,7 +82,8 @@ public class CmsContentController extends BaseController implements ICmsContentC
       @RequestParam(defaultValue = "0") int page,
       @RequestParam(defaultValue = "10") int size,
       @RequestParam(defaultValue = "sortOrder,asc") String sort) {
-    Pageable pageable = createPageable(page, size, sort);
+    // sortOrder içeriğin kendisinde değil, bağlı basicInfo'dadır; istemciler (panel dahil) kısa adı gönderir.
+    Pageable pageable = createPageable(page, size, sort.replaceFirst("^sortOrder\\b", "basicInfo.sortOrder"));
     Page<CmsContent> pageResult = cmsContentService.getAllCmsContentsPaged(pageable);
     List<DtoCmsContent> dtoContents = cmsContentMapper.toDtoCmsContentList(pageResult.getContent());
     return ok(PagedResponse.from(pageResult, dtoContents));

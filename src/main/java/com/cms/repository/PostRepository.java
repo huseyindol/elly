@@ -26,6 +26,7 @@ public interface PostRepository extends JpaRepository<Post, Long> {
   @Query("SELECT new com.cms.dto.DtoPostSummary(p.id, p.title, p.slug, p.status, p.orderIndex, p.description, p.category, p.coverImage, p.publishedAt, p.author, p.readingTime) FROM Post p")
   List<DtoPostSummary> findAllWithSummary();
 
+  @EntityGraph(attributePaths = { "seoInfo" })
   Optional<Post> findBySlug(String slug);
 
   /** RAG yeniden indeksleme için tüm yazı kimlikleri (içerik yüklemeden). */

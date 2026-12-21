@@ -88,10 +88,28 @@ public class UserService implements IUserService {
       throw new ConflictException("Email already exists: " + dto.getEmail());
     }
 
+    // Yeni e-posta kendi beyanıdır: doğrulanana kadar doğrulanmış sayılmaz. Sayılsaydı kullanıcı
+    // hesabını başkasının e-postasına çevirip, o kişinin sosyal girişini kendi hesabına bağlatabilirdi.
+    boolean emailChanged = dto.getEmail() != null && !dto.getEmail().isBlank()
+        && !dto.getEmail().equals(user.getEmail());
+
     // MapStruct ile sadece null olmayan alanları güncelle
     userMapper.updateUserFromDto(dto, user);
 
+    if (emailChanged) {
+      user.setEmailVerified(false);
+      user.setEmailVerificationToken(UUID.randomUUID().toString());
+      user.setVerificationTokenExpiresAt(LocalDateTime.now().plusHours(24));
+    }
+
     User savedUser = userRepository.save(user);
+    if (emailChanged) {
+      boolean tenantUser = savedUser.getRoles() != null
+          && savedUser.getRoles().stream().anyMatch(r -> "TENANT".equals(r.getName()));
+      String tenantId = TenantContext.getTenantId();
+      authService.sendVerificationEmail(savedUser, tenantId, savedUser.getEmailVerificationToken(),
+          tenantUser ? tenantFrontendUrl(tenantId) : panelFrontendUrl);
+    }
     // Profil güncellendiğinde cache temizle (username/email değişmiş olabilir)
     userAuthCacheService.evictUserCache(username);
     if (!username.equals(savedUser.getUsername())) {
@@ -99,6 +117,13 @@ public class UserService implements IUserService {
     }
     log.info("User profile updated: {}", savedUser.getUsername());
     return userMapper.toDtoUserResponse(savedUser);
+  }
+
+  /** Tenant'ın kendi site adresi; tanımlı değilse global fallback. */
+  private String tenantFrontendUrl(String tenantId) {
+    var tenant = tenantId != null ? tenantProperties.getDatasources().get(tenantId) : null;
+    String url = tenant != null ? tenant.getFrontendUrl() : null;
+    return url != null && !url.isBlank() ? url : tenantFrontendUrlFallback;
   }
 
   @Override
@@ -294,10 +319,7 @@ public class UserService implements IUserService {
     // yoksa global fallback) — kullanıcı kendi domain'inden doğrular.
     String mailFrontendUrl;
     if (isTenantAudience) {
-      String tenantUrl = tenantProperties.getDatasources().get(tenantId).getFrontendUrl();
-      mailFrontendUrl = (tenantUrl != null && !tenantUrl.isBlank())
-          ? tenantUrl
-          : tenantFrontendUrlFallback;
+      mailFrontendUrl = tenantFrontendUrl(tenantId);
     } else {
       mailFrontendUrl = panelFrontendUrl;
     }

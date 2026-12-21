@@ -12,6 +12,8 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
+import com.cms.config.DataSourceConfig;
+import com.cms.config.TenantContext;
 import com.cms.exception.BadRequestException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -43,6 +45,7 @@ public class OAuthProviderClient {
   }
 
   private final ObjectMapper objectMapper;
+  private final DataSourceConfig.TenantDataSourceProperties tenantProperties;
   private final RestClient restClient = RestClient.create();
 
   @Value("${app.oauth.google.client-id:}")
@@ -66,13 +69,31 @@ public class OAuthProviderClient {
 
   // ─────────────────────────── Google ───────────────────────────
 
+  /** Google istemcisi: tenant'ın kendi kaydı (id + secret birlikte doluysa), yoksa global kayıt. */
+  record GoogleClient(String id, String secret) {
+  }
+
+  GoogleClient googleClient() {
+    String tenantId = TenantContext.getTenantId();
+    var tenant = tenantId != null ? tenantProperties.getDatasources().get(tenantId) : null;
+    if (tenant != null && hasText(tenant.getGoogleClientId()) && hasText(tenant.getGoogleClientSecret())) {
+      return new GoogleClient(tenant.getGoogleClientId(), tenant.getGoogleClientSecret());
+    }
+    return new GoogleClient(googleClientId, googleClientSecret);
+  }
+
+  private static boolean hasText(String value) {
+    return value != null && !value.isBlank();
+  }
+
   private SocialProfile google(String code, String redirectUri) {
-    requireConfigured(googleClientId, googleClientSecret, "Google");
+    GoogleClient client = googleClient();
+    requireConfigured(client.id(), client.secret(), "Google");
 
     MultiValueMap<String, String> form = new LinkedMultiValueMap<>();
     form.add("code", code);
-    form.add("client_id", googleClientId);
-    form.add("client_secret", googleClientSecret);
+    form.add("client_id", client.id());
+    form.add("client_secret", client.secret());
     form.add("redirect_uri", redirectUri);
     form.add("grant_type", "authorization_code");
 
@@ -85,7 +106,7 @@ public class OAuthProviderClient {
 
     JsonNode claims = decodeJwtPayload(idToken);
     // TLS ile doğrudan Google'dan geldi; yine de aud/iss/email_verified doğrula.
-    if (!googleClientId.equals(claims.path("aud").asString(""))) {
+    if (!client.id().equals(claims.path("aud").asString(""))) {
       throw new BadRequestException("Google token doğrulaması başarısız (aud)");
     }
     String iss = claims.path("iss").asString("");

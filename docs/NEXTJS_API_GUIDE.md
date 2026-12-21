@@ -166,6 +166,24 @@ Yalnız TENANT rolü; panelde sosyal giriş yoktur. Detay: backend `docs/OAUTH2_
 
 ---
 
+### Site kullanıcısının kendi hesabı
+
+Hepsi `Authorization: Bearer` ister ve yalnız **TENANT** rollü hesaplara açıktır (panel hesabı → `403`).
+
+| Uç | İş |
+|---|---|
+| `GET /api/v1/users/me/data` | Kullanıcının kendi kaydı (serbest JSON nesnesi); hiç yazılmadıysa `{}` |
+| `PUT /api/v1/users/me/data` | Kaydın **tamamını** değiştirir. Gövde JSON nesnesi olmalı, en çok 16 KB (`400`) |
+| `DELETE /api/v1/users/me` | Hesabı kalıcı siler: kayıt, oturumlar, bildirimler. Eski token'lar anında `401` alır |
+
+`user_data` tablosu yalnız kullanan tenant'ta açılır (`migration/db-migration-user-data.sql`; şu an
+tenant4). Tablo yoksa `/data` uçları `400 — Kullanıcı kaydı bu sitede etkin değil` döner.
+
+> `PUT /api/v1/users/me` ile **e-posta değişirse** yeni adres doğrulanmamış sayılır ve doğrulama maili
+> gider; tenant kullanıcısı yeni adresini doğrulamadan şifreyle giriş yapamaz.
+
+---
+
 ## Authorization (RBAC)
 
 > **⚠️ ÖNEMLİ:** Tüm API endpoint'leri (auth hariç) artık **JWT authentication** ve **permission bazlı yetkilendirme** gerektirir.

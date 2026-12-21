@@ -394,6 +394,20 @@ public class AuthService implements IAuthService {
         if (isPanelUser(byEmail)) {
           throw new ForbiddenException("Panel hesapları sosyal girişle kullanılamaz");
         }
+        // E-postası doğrulanmamış hesabı kimin açtığı belli değil: başkasının e-postasıyla kayıt olan
+        // biri, gerçek sahibi sosyal girişle gelince eski şifresiyle hesaba girebilirdi. Bağlarken o
+        // hesabın şifresi, 2FA'sı ve açık oturumları düşürülür.
+        if (!Boolean.TRUE.equals(byEmail.getEmailVerified())) {
+          byEmail.setPassword(null);
+          byEmail.setMfaEnabled(false);
+          byEmail.setMfaSetupVerified(false);
+          byEmail.setMfaSecret(null);
+          byEmail.setEmailVerificationToken(null);
+          byEmail.setVerificationTokenExpiresAt(null);
+          byEmail.setTokenVersion((byEmail.getTokenVersion() != null ? byEmail.getTokenVersion() : 0L) + 1);
+          refreshTokenRepository.deleteByUserId(byEmail.getId());
+          userAuthCacheService.evictUserCacheAfterCommit(byEmail.getUsername());
+        }
         byEmail.setProvider(profile.provider());
         byEmail.setProviderId(profile.providerId());
         byEmail.setEmailVerified(true);

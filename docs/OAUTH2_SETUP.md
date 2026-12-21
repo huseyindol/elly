@@ -51,9 +51,13 @@ yapılmaz; `aud`/`iss`/`email_verified` kontrol edilir.
 | Nerede | Değişken | Açıklama |
 |---|---|---|
 | Backend | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google takası |
+| Backend | `APP_TENANTS_DATASOURCES_<TENANT>_GOOGLECLIENTID`, `..._GOOGLECLIENTSECRET` | Tenant'a özgü Google kaydı (isteğe bağlı) |
 | Backend | `GH_OAUTH_CLIENT_ID`, `GH_OAUTH_CLIENT_SECRET` | GitHub takası |
 | Tenant (Vercel) | `NEXT_PUBLIC_GOOGLE_CLIENT_ID`, `NEXT_PUBLIC_GITHUB_CLIENT_ID` | Yalnız public ID'ler (authorize URL'i için) |
 
+- **Tenant'a özgü Google kaydı:** Google onay ekranı kaydın sahibi sitenin adını gösterir. Bir tenant
+  için id **ve** secret doluysa o kayıt, değilse global `GOOGLE_CLIENT_ID/SECRET` kullanılır.
+  Tenant sitesi authorize URL'inde aynı client id'yi kullanmalıdır (farklıysa takas `invalid_grant` döner).
 - Backend'de boş bırakılan provider **kapalı** kalır ("yapılandırılmamış" hatası).
 - k8s: `1-secret.template.yaml` + `deploy.yml` envsubst hazır → GitHub Actions secrets'a
   4 değer eklenmeli. Canlı `elly-secret`'a elle eklemek için `kubectl patch` kullanılabilir.
@@ -65,7 +69,8 @@ yapılmaz; `aud`/`iss`/`email_verified` kontrol edilir.
 |---|---|
 | İlk kez Google/GitHub | Yeni TENANT kullanıcı (password NULL, emailVerified=true, doğrulama maili yok) |
 | Aynı provider ile tekrar | Doğrudan giriş |
-| E-posta şifreli hesapla eşleşti | Hesap bağlanır + giriş (şifreli giriş de çalışmaya devam eder) |
+| E-posta, **doğrulanmış** şifreli hesapla eşleşti | Hesap bağlanır + giriş (şifreli giriş de çalışmaya devam eder) |
+| E-posta, **doğrulanmamış** şifreli hesapla eşleşti | Hesap bağlanır; eski şifre, 2FA ve açık oturumlar düşer (hesabı başkası açmış olabilir) |
 | E-posta panel rollü hesapla eşleşti | `403 — Panel hesapları sosyal girişle kullanılamaz` |
 | GitHub e-postası gizli/doğrulanmamış | Anlaşılır hata, kayıt yok |
 | MFA açık TENANT kullanıcısı | Normal login gibi `mfaToken` adımı |

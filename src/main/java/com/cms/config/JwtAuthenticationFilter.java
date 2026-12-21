@@ -113,6 +113,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
           return;
         }
 
+        // Silinen hesabın kullanıcı adı yeniden alınabilir; eski token yeni hesabı açmamalı.
+        Long tokenUserId = jwtUtil.extractUserId(jwt);
+        if (tokenUserId != null && !tokenUserId.equals(cachedUser.getId())) {
+          sendErrorResponse(response, HttpStatus.UNAUTHORIZED, "BAD_CREDENTIALS", "Invalid or expired token");
+          return;
+        }
+
         // Y2 (denetim 2026-11-17): pasifleştirilmiş hesap anında kilitlenir — token süresi
         // (30 dk) beklemeden. Cache 30dk TTL'li olduğundan setUserStatus evict'i ile burası
         // tazelenir; DB'den gelen isActive=false da burada yakalanır.

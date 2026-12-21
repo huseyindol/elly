@@ -4,6 +4,8 @@ import com.cms.dto.CachedUserDetails;
 import tools.jackson.databind.ObjectMapper;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -80,6 +82,24 @@ public class UserAuthCacheService {
    */
   public void evictUserCache(String username) {
     evictUserCache(TenantContext.getTenantId(), username);
+  }
+
+  /**
+   * Cache'i COMMIT SONRASI temizler (transaction yoksa hemen). Commit'ten önce silinirse araya giren
+   * bir istek eski tokenVersion'ı yeniden cache'leyebilir. Tenant çağrı anında yakalanır.
+   */
+  public void evictUserCacheAfterCommit(String username) {
+    String tenantId = TenantContext.getTenantId();
+    if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+      evictUserCache(tenantId, username);
+      return;
+    }
+    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+      @Override
+      public void afterCommit() {
+        evictUserCache(tenantId, username);
+      }
+    });
   }
 
   /**

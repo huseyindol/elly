@@ -168,5 +168,11 @@ public class DataSourceConfig {
      * AuthService global default'a (app.frontend-url.tenant) düşer.
      */
     private String frontendUrl;
+    /**
+     * Tenant'a özgü Google OAuth istemcisi — onay ekranında o sitenin adı görünür.
+     * İkisi de doluysa kullanılır; değilse global {@code app.oauth.google.*} geçerlidir.
+     */
+    private String googleClientId;
+    private String googleClientSecret;
   }
 }

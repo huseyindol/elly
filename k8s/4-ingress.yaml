@@ -42,26 +42,8 @@ spec:
   tls:
     - hosts:
         - api.huseyindol.com
-        - admin.huseyindol.com
       secretName: elly-tls-secret
   rules:
-    - host: admin.huseyindol.com
-      http:
-        paths:
-          - path: /assets
-            pathType: Prefix
-            backend:
-              service:
-                name: elly-app-service
-                port:
-                  number: 8080
-          - path: /
-            pathType: Prefix
-            backend:
-              service:
-                name: elly-app-service
-                port:
-                  number: 8080
     - host: api.huseyindol.com
       http:
         paths:

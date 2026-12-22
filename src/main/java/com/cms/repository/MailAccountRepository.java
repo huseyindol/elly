@@ -20,6 +20,13 @@ public interface MailAccountRepository extends JpaRepository<MailAccount, Long> 
   /** Sistem e-postaları için: tenant'ın aktif primary hesabı. */
   java.util.Optional<MailAccount> findByTenantIdAndIsPrimaryTrueAndActiveTrue(String tenantId);
 
+  /** Sistem postalarının göndericisi: birincil hesap; hiçbiri birincil seçilmemişse ilk eklenen aktif hesap. */
+  default java.util.Optional<MailAccount> findSystemSender(String tenantId) {
+    return findByTenantIdAndIsPrimaryTrueAndActiveTrue(tenantId)
+        .or(() -> findAllByTenantIdAndActiveTrue(tenantId).stream()
+            .min(java.util.Comparator.comparing(MailAccount::getId)));
+  }
+
   /** Tenant'ın mevcut primary hesabı — demote için kullanılır. */
   java.util.Optional<MailAccount> findByTenantIdAndIsPrimaryTrue(String tenantId);
 }

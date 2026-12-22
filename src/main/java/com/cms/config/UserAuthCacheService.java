@@ -202,6 +202,52 @@ public class UserAuthCacheService {
     clearAttempt(loginIpKey(clientIp));
   }
 
+  // ==========================================================================
+  // E-posta gönderten herkese açık uçlar (kayıt, doğrulama tekrarı, şifre sıfırlama)
+  // ==========================================================================
+
+  public static final String MAIL_REQUEST_PREFIX = "auth:mail:";
+  public static final int MAX_MAIL_REQUESTS_PER_ADDRESS = 5;
+  public static final int MAX_MAIL_REQUESTS_PER_IP = 60;
+  public static final long MAIL_REQUEST_WINDOW_MINUTES = 60;
+
+  /**
+   * İsteği sayar; adres başına saatte 5, IP başına saatte 60 aşılırsa false. IP sınırı bilerek geniştir:
+   * tenant siteleri Elly'yi kendi sunucularından çağırır, o sitenin bütün ziyaretçileri aynı IP'den görünür.
+   */
+  public boolean allowMailRequest(String tenantId, String email, String clientIp) {
+    String address = email != null ? email.trim().toLowerCase(java.util.Locale.ROOT) : "unknown";
+    boolean addressOk = countWithin(MAIL_REQUEST_PREFIX + "to:" + (tenantId != null ? tenantId : "default")
+        + ":" + address) <= MAX_MAIL_REQUESTS_PER_ADDRESS;
+    boolean ipOk = countWithin(MAIL_REQUEST_PREFIX + "ip:"
+        + (clientIp != null && !clientIp.isBlank() ? clientIp : "unknown")) <= MAX_MAIL_REQUESTS_PER_IP;
+    return addressOk && ipOk;
+  }
+
+  /** Sabit pencereli sayaç: süre ilk istekte başlar, sonraki istekler uzatmaz. Redis yoksa yerel harita. */
+  private long countWithin(String key) {
+    try {
+      if (redisTemplate != null) {
+        Long n = redisTemplate.opsForValue().increment(key);
+        if (n != null) {
+          if (n == 1) {
+            redisTemplate.expire(key, MAIL_REQUEST_WINDOW_MINUTES, TimeUnit.MINUTES);
+          }
+          return n;
+        }
+      }
+    } catch (Exception e) {
+      log.debug("Redis mail sayaci fallback (key={}): {}", key, e.getMessage());
+    }
+    long now = System.currentTimeMillis();
+    if (localLoginAttempts.size() >= MAX_LOCAL_ATTEMPT_ENTRIES) {
+      localLoginAttempts.entrySet().removeIf(e -> e.getValue().expiresAtMillis() <= now);
+    }
+    return localLoginAttempts.compute(key, (k, v) -> v == null || v.expiresAtMillis() <= now
+        ? new MfaAttemptEntry(1, now + TimeUnit.MINUTES.toMillis(MAIL_REQUEST_WINDOW_MINUTES))
+        : new MfaAttemptEntry(v.count() + 1, v.expiresAtMillis())).count();
+  }
+
   private String loginUserKey(String tenantId, String usernameOrEmail) {
     String user = usernameOrEmail != null
         ? usernameOrEmail.trim().toLowerCase(java.util.Locale.ROOT)

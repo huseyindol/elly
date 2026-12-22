@@ -238,6 +238,47 @@ public class JwtUtil {
   }
 
   // ==========================================
+  // Şifre sıfırlama
+  // ==========================================
+
+  public static final long PASSWORD_RESET_MINUTES = 60;
+
+  /**
+   * E-postayla giden şifre sıfırlama anahtarı. Veritabanında tutulmaz; hesabın o anki tokenVersion'ını
+   * taşır. Şifre değişince version artar, bu yüzden bağlantı bir kez çalışır ve eskiler geçersizleşir.
+   * Claim adı bilerek "tokenVersion" değil: bu anahtar oturum anahtarı yerine kullanılamaz.
+   */
+  public String generatePasswordResetToken(Long userId, Long tokenVersion, String tenantId) {
+    Map<String, Object> claims = new HashMap<>();
+    claims.put("userId", userId);
+    claims.put("resetVersion", tokenVersion);
+    claims.put("tenantId", tenantId);
+    claims.put("type", "password-reset");
+    return Jwts.builder()
+        .claims(claims)
+        .issuedAt(new Date(System.currentTimeMillis()))
+        .expiration(new Date(System.currentTimeMillis() + PASSWORD_RESET_MINUTES * 60_000))
+        .encryptWith(getEncryptionKey(), Jwts.ENC.A256GCM)
+        .compact();
+  }
+
+  public record PasswordReset(Long userId, Long tokenVersion, String tenantId) {}
+
+  /** Geçerli bir sıfırlama anahtarının içeriği; bozuk, süresi dolmuş ya da başka türdeyse boş. */
+  public java.util.Optional<PasswordReset> readPasswordResetToken(String token) {
+    try {
+      Claims claims = extractAllClaims(token); // süresi dolmuşsa hata fırlatır
+      if (!"password-reset".equals(claims.get("type", String.class))) {
+        return java.util.Optional.empty();
+      }
+      return java.util.Optional.of(new PasswordReset(claims.get("userId", Long.class),
+          claims.get("resetVersion", Long.class), claims.get("tenantId", String.class)));
+    } catch (Exception e) {
+      return java.util.Optional.empty();
+    }
+  }
+
+  // ==========================================
   // Guest JWT Methods (anonim website ziyaretçi chat'i)
   // ==========================================
 

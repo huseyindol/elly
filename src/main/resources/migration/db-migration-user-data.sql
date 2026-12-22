@@ -8,3 +8,7 @@ CREATE TABLE IF NOT EXISTS user_data (
   data       JSONB        NOT NULL,
   updated_at TIMESTAMP(6) NOT NULL DEFAULT now()
 );
+
+-- Bildirim postalarındaki "kapat" bağlantısının kişiye özel anahtarı (POST /user-data/opt-out).
+ALTER TABLE user_data ADD COLUMN IF NOT EXISTS mail_token UUID NOT NULL DEFAULT gen_random_uuid();
+CREATE UNIQUE INDEX IF NOT EXISTS uq_user_data_mail_token ON user_data (mail_token);

@@ -80,7 +80,11 @@ public class PublicApiFilter extends OncePerRequestFilter {
       new PublicWriteEndpoint(HttpMethod.POST, Pattern.compile("^/auth/login$")),
       // Sosyal giriş (Google/GitHub) — code takası backend'de, yalnız tenant akışı
       new PublicWriteEndpoint(HttpMethod.POST, Pattern.compile("^/auth/social/(google|github)$")),
-      new PublicWriteEndpoint(HttpMethod.POST, Pattern.compile("^/auth/guest-token$")));
+      new PublicWriteEndpoint(HttpMethod.POST, Pattern.compile("^/auth/guest-token$")),
+      // Şifreli üyelik: doğrulama postası tekrarı ve şifre sıfırlama (adres/IP başına sınırlı)
+      new PublicWriteEndpoint(HttpMethod.POST, Pattern.compile("^/auth/(verify/resend|password/forgot|password/reset)$")),
+      // E-postadaki "bildirimleri kapat" bağlantısı: oturum yok, kişiye özel anahtar var
+      new PublicWriteEndpoint(HttpMethod.POST, Pattern.compile("^/user-data/opt-out$")));
 
   private final DataSourceConfig.TenantDataSourceProperties tenantDataSourceProperties;
 

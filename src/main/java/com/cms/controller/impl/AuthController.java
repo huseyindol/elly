@@ -13,13 +13,16 @@ import com.cms.config.JwtAuthenticationFilter;
 import com.cms.config.TenantContext;
 import com.cms.controller.IAuthController;
 import com.cms.dto.DtoAuthResponse;
+import com.cms.dto.DtoEmailOnly;
 import com.cms.dto.DtoLogin;
+import com.cms.dto.DtoPasswordReset;
 import com.cms.dto.DtoRefreshToken;
 import com.cms.dto.DtoRegister;
 import com.cms.dto.DtoSocialLogin;
 import com.cms.dto.DtoGuestTokenRequest;
 import com.cms.dto.DtoGuestTokenResponse;
 import com.cms.entity.RootEntityResponse;
+import com.cms.service.IAccountRecoveryService;
 import com.cms.service.IAuthService;
 import com.cms.util.AuthCookieWriter;
 import com.cms.util.ClientIpResolver;
@@ -47,6 +50,7 @@ public class AuthController extends BaseController implements IAuthController {
   private static final int MAX_LOGOUT_BODY_BYTES = 8192;
 
   private final IAuthService authService;
+  private final IAccountRecoveryService accountRecoveryService;
   private final JwtUtil jwtUtil;
   private final AuthCookieWriter authCookieWriter;
 
@@ -80,7 +84,8 @@ public class AuthController extends BaseController implements IAuthController {
 
   @Override
   @PostMapping("/register")
-  public RootEntityResponse<DtoAuthResponse> register(@Valid @RequestBody DtoRegister dtoRegister) {
+  public RootEntityResponse<DtoAuthResponse> register(@Valid @RequestBody DtoRegister dtoRegister,
+      HttpServletRequest httpRequest) {
     // Tenant context'i @Transactional servis çağrısından ÖNCE kur (login/refresh ile aynı sebep).
     // Body'deki tenantId zorunlu (DtoRegister.@NotBlank); blank gelirse zaten validasyon reddeder.
     // Public URL altındaki çağrılarda (/api/v1/public/{tid}/auth/register) PublicApiFilter
@@ -88,6 +93,7 @@ public class AuthController extends BaseController implements IAuthController {
     if (dtoRegister.getTenantId() != null && !dtoRegister.getTenantId().isBlank()) {
       TenantContext.setTenantId(dtoRegister.getTenantId());
     }
+    accountRecoveryService.checkMailLimit(dtoRegister.getEmail(), resolveClientIp(httpRequest));
     DtoAuthResponse response = authService.register(dtoRegister);
     return ok(response);
   }
@@ -153,6 +159,33 @@ public class AuthController extends BaseController implements IAuthController {
       TenantContext.setTenantId(tenantId);
     }
     authService.verifyEmail(token, tenantId);
+    return ok(true);
+  }
+
+  /** Yanıt her durumda aynıdır: adresin kayıtlı olup olmadığı anlaşılmaz. Tenant, public URL'den gelir. */
+  @Override
+  @PostMapping("/verify/resend")
+  public RootEntityResponse<Boolean> resendVerification(@Valid @RequestBody DtoEmailOnly dto,
+      HttpServletRequest httpRequest) {
+    accountRecoveryService.checkMailLimit(dto.getEmail(), resolveClientIp(httpRequest));
+    accountRecoveryService.resendVerification(dto.getEmail());
+    return ok(true);
+  }
+
+  /** Yanıt her durumda aynıdır: adresin kayıtlı olup olmadığı anlaşılmaz. */
+  @Override
+  @PostMapping("/password/forgot")
+  public RootEntityResponse<Boolean> forgotPassword(@Valid @RequestBody DtoEmailOnly dto,
+      HttpServletRequest httpRequest) {
+    accountRecoveryService.checkMailLimit(dto.getEmail(), resolveClientIp(httpRequest));
+    accountRecoveryService.requestPasswordReset(dto.getEmail());
+    return ok(true);
+  }
+
+  @Override
+  @PostMapping("/password/reset")
+  public RootEntityResponse<Boolean> resetPassword(@Valid @RequestBody DtoPasswordReset dto) {
+    accountRecoveryService.resetPassword(dto.getToken(), dto.getPassword());
     return ok(true);
   }
 

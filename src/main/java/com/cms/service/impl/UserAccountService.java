@@ -60,9 +60,19 @@ public class UserAccountService implements IUserAccountService {
 
   @Override
   @Transactional
+  public void optOutOfMail(java.util.UUID mailToken) {
+    requireTable();
+    if (userDataRepository.optOut(mailToken) == 0) {
+      throw new BadRequestException("Bağlantı geçersiz ya da hesap silinmiş");
+    }
+  }
+
+  @Override
+  @Transactional
   public void deleteMyAccount(String username) {
     User user = siteUser(username);
     userDataRepository.deleteNotificationsOf(user.getId());
+    userDataRepository.deleteMailLogsOf(user.getEmail());
     refreshTokenRepository.deleteByUserId(user.getId());
     userRepository.delete(user); // user_data satırı ON DELETE CASCADE ile gider
     userAuthCacheService.evictUserCacheAfterCommit(username);

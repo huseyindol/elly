@@ -184,6 +184,7 @@ class SocialAccountTest {
     accountService.deleteMyAccount("ali");
 
     verify(userData).deleteNotificationsOf(7L);
+    verify(userData).deleteMailLogsOf("ali@example.com");
     verify(refreshTokens).deleteByUserId(7L);
     verify(users).delete(u);
   }

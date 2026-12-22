@@ -44,6 +44,20 @@ public class UserDataRepository {
         """, new MapSqlParameterSource("userId", userId).addValue("data", json));
   }
 
+  /** E-postadaki kişiye özel anahtarla bildirim izinlerini kapatır. Anahtar tanınmazsa 0 döner. */
+  public int optOut(java.util.UUID mailToken) {
+    return jdbc.update("""
+        UPDATE user_data SET data = data || '{"mailOptOut": true}'::jsonb, updated_at = now()
+        WHERE mail_token = :token
+        """, new MapSqlParameterSource("token", mailToken));
+  }
+
+  /** Hesap silinirken: o adrese giden üyelik postalarının kayıtları (adres ve bağlantı içerirler). */
+  public void deleteMailLogsOf(String email) {
+    jdbc.update("DELETE FROM email_logs WHERE lower(recipient) = lower(:email)",
+        new MapSqlParameterSource("email", email));
+  }
+
   /** Hesap silinirken: kullanıcının bildirimleri ve yöneticilere giden, e-postasını içeren kayıt bildirimi. */
   public void deleteNotificationsOf(long userId) {
     jdbc.update("""

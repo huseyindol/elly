@@ -166,6 +166,23 @@ Yalnız TENANT rolü; panelde sosyal giriş yoktur. Detay: backend `docs/OAUTH2_
 
 ---
 
+### Şifreli üyelik: doğrulama ve şifre sıfırlama
+
+| Uç (`/api/v1/public/{tid}` altında) | İş |
+|---|---|
+| `POST /auth/register` | Hesabı açar; posta `{frontendUrl}/verify-email?token=…&tenantId=…` bağlantısını taşır (24 saat) |
+| `GET /auth/verify?token=&tenantId=` | E-postayı doğrular; doğrulanmadan şifreyle giriş `400` |
+| `POST /auth/verify/resend` `{ email }` | Doğrulanmamış hesaba yeni bağlantı gönderir |
+| `POST /auth/password/forgot` `{ email }` | `{frontendUrl}/reset-password?token=…` bağlantısını gönderir (60 dakika, tek kullanımlık) |
+| `POST /auth/password/reset` `{ token, password }` | Şifreyi yazar, e-postayı doğrular, bütün oturumları düşürür. Kötü bağlantı → `400` |
+
+- `resend` ve `forgot` hesap olsun olmasın aynı yanıtı verir. Panel hesaplarına posta gitmez.
+- Kayıt, `resend` ve `forgot` birlikte sayılır: e-posta adresi başına saatte 5, IP başına saatte 60; aşılırsa `429`.
+- Posta için tenant'ta **aktif** bir mail hesabı gerekir (birincil olan, yoksa ilk eklenen); hiç yoksa istek `200` döner ama posta gitmez (log'da uyarı).
+- Şablonlar: `email-verification`, `password-reset`. Tenant'a özel görünüm için `email_templates` satırı eklenir.
+
+---
+
 ### Site kullanıcısının kendi hesabı
 
 Hepsi `Authorization: Bearer` ister ve yalnız **TENANT** rollü hesaplara açıktır (panel hesabı → `403`).
@@ -174,7 +191,9 @@ Hepsi `Authorization: Bearer` ister ve yalnız **TENANT** rollü hesaplara açı
 |---|---|
 | `GET /api/v1/users/me/data` | Kullanıcının kendi kaydı (serbest JSON nesnesi); hiç yazılmadıysa `{}` |
 | `PUT /api/v1/users/me/data` | Kaydın **tamamını** değiştirir. Gövde JSON nesnesi olmalı, en çok 16 KB (`400`) |
-| `DELETE /api/v1/users/me` | Hesabı kalıcı siler: kayıt, oturumlar, bildirimler. Eski token'lar anında `401` alır |
+| `DELETE /api/v1/users/me` | Hesabı kalıcı siler: kayıt, oturumlar, bildirimler, o adrese giden postaların kayıtları. Eski token'lar anında `401` alır |
+
+| `POST /api/v1/public/{tid}/user-data/opt-out` `{ token }` | Oturumsuz: bildirim postasındaki kişiye özel anahtarla (`user_data.mail_token`) kayda `mailOptOut: true` yazar. Tanınmayan anahtar → `400` |
 
 `user_data` tablosu yalnız kullanan tenant'ta açılır (`migration/db-migration-user-data.sql`; şu an
 tenant4). Tablo yoksa `/data` uçları `400 — Kullanıcı kaydı bu sitede etkin değil` döner.

@@ -236,11 +236,11 @@ public class AuthService implements IAuthService {
       }
 
       var mailAccount = (tenantId != null && !tenantId.isBlank())
-          ? mailAccountRepository.findByTenantIdAndIsPrimaryTrueAndActiveTrue(tenantId)
+          ? mailAccountRepository.findSystemSender(tenantId)
           : java.util.Optional.<com.cms.entity.MailAccount>empty();
 
       if (mailAccount.isEmpty()) {
-        log.warn("Doğrulama e-postası gönderilemedi — '{}' tenant'ında aktif primary mail hesabı yok", tenantId);
+        log.warn("Doğrulama e-postası gönderilemedi — '{}' tenant'ında aktif mail hesabı yok", tenantId);
         return;
       }
 

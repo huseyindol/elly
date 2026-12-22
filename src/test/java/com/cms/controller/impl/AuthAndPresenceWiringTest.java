@@ -62,7 +62,7 @@ class AuthAndPresenceWiringTest {
   void loginCounterKeyComesFromCloudflareHeaderNotFromTheProxyAddress() {
     IAuthService authService = mock(IAuthService.class);
     when(authService.login(any(DtoLogin.class), anyString())).thenReturn(new DtoAuthResponse());
-    AuthController controller = new AuthController(authService, mock(JwtUtil.class),
+    AuthController controller = new AuthController(authService, mock(com.cms.service.IAccountRecoveryService.class), mock(JwtUtil.class),
         mock(AuthCookieWriter.class));
     DtoLogin login = new DtoLogin();
     login.setUsernameOrEmail("someone");

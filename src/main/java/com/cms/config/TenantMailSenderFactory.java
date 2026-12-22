@@ -17,7 +17,9 @@ import lombok.extern.slf4j.Slf4j;
  * {@link MailAccount} DB kaydindan {@link JavaMailSender} uretir ve cache'ler
  * (Mail+Form v2).
  *
- * <p>Cache key: {@code mailAccountId}. Hesap guncellendiginde veya silindiginde
+ * <p>Cache key: tenant + {@code mailAccountId}. Her tenant'in kendi DB'si oldugundan id'ler
+ * cakisir (hepsinde 1 var); yalniz id ile bir tenant'in postasi digerinin SMTP hesabindan
+ * cikar. Hesap guncellendiginde veya silindiginde
  * {@link #evict(Long)} cagrilarak cache gecersiz kilinir. Sifre DB'de
  * AES-256-CBC sifreli tutuldugu icin {@link AesEncryptor#decrypt(String)} ile
  * cozulup JavaMail'e verilir — sifre memory'de ancak bu build sirasinda tutulur.
@@ -29,7 +31,9 @@ public class TenantMailSenderFactory {
 
   private final AesEncryptor aesEncryptor;
 
-  private final ConcurrentHashMap<Long, JavaMailSender> cache = new ConcurrentHashMap<>();
+  private record Key(String tenantId, Long mailAccountId) {}
+
+  private final ConcurrentHashMap<Key, JavaMailSender> cache = new ConcurrentHashMap<>();
 
   /**
    * {@link MailAccount} entity'sinden {@link JavaMailSender} doner.
@@ -39,26 +43,27 @@ public class TenantMailSenderFactory {
     if (account == null || account.getId() == null) {
       throw new IllegalArgumentException("MailAccount ve id zorunludur");
     }
-    Long id = account.getId();
-    JavaMailSender cached = cache.get(id);
+    Key key = new Key(TenantContext.getTenantId(), account.getId());
+    JavaMailSender cached = cache.get(key);
     if (cached != null) {
       return cached;
     }
     JavaMailSender built = buildSender(account);
-    cache.put(id, built);
+    cache.put(key, built);
     return built;
   }
 
   /**
-   * Belirli bir hesap icin cache'i temizler. Hesap guncellenirse / silinirse
+   * Aktif tenant'in belirli bir hesabi icin cache'i temizler. Hesap guncellenirse / silinirse
    * cagrilmalidir — eski credential'larla bagli sender cache'te kalmasin.
    */
   public void evict(Long mailAccountId) {
     if (mailAccountId == null) {
       return;
     }
-    cache.remove(mailAccountId);
-    log.debug("JavaMailSender cache evicted: mailAccountId={}", mailAccountId);
+    Key key = new Key(TenantContext.getTenantId(), mailAccountId);
+    cache.remove(key);
+    log.debug("JavaMailSender cache evicted: {}", key);
   }
 
   /** Cache'i komple temizler (test veya full refresh icin). */
@@ -95,8 +100,8 @@ public class TenantMailSenderFactory {
     mailProps.put("mail.smtp.writetimeout", "10000");
 
     // Sadece host + port + id log'lanir — username/password asla log'a dusmez.
-    log.info("JavaMailSender olusturuldu: mailAccountId={}, host={}:{}, ssl={}",
-        account.getId(), account.getSmtpHost(), port, port == 465);
+    log.info("JavaMailSender olusturuldu: tenant={}, mailAccountId={}, host={}:{}, ssl={}",
+        TenantContext.getTenantId(), account.getId(), account.getSmtpHost(), port, port == 465);
     return sender;
   }
 }

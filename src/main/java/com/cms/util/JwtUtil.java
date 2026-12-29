@@ -1,9 +1,9 @@
 package com.cms.util;
 
 import java.nio.charset.StandardCharsets;
+import java.text.ParseException;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
 
 import javax.crypto.SecretKey;
@@ -11,9 +11,14 @@ import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
+import com.nimbusds.jose.EncryptionMethod;
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWEAlgorithm;
+import com.nimbusds.jose.JWEHeader;
+import com.nimbusds.jose.crypto.DirectDecrypter;
+import com.nimbusds.jose.crypto.DirectEncrypter;
+import com.nimbusds.jwt.EncryptedJWT;
+import com.nimbusds.jwt.JWTClaimsSet;
 
 @Component
 public class JwtUtil {
@@ -35,10 +40,6 @@ public class JwtUtil {
 
   @Value("${jwt.guest.expiration:3600000}")
   private Long guestExpiration; // 1 saat (milisaniye cinsinden) — anonim guest chat token'ı
-
-  private SecretKey getSigningKey() {
-    return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-  }
 
   private SecretKey getEncryptionKey() {
     // AES-256-GCM için 256-bit (32 byte) key gerekiyor
@@ -62,18 +63,51 @@ public class JwtUtil {
     return new javax.crypto.spec.SecretKeySpec(keyBytes, "AES");
   }
 
+  private String getStringClaim(JWTClaimsSet claims, String name) {
+    Object value = claims.getClaim(name);
+    return value instanceof String str ? str : null;
+  }
+
+  private Long getLongClaim(JWTClaimsSet claims, String name) {
+    Object value = claims.getClaim(name);
+    if (value == null) {
+      return null;
+    }
+    if (value instanceof Number number) {
+      return number.longValue();
+    }
+    if (value instanceof String str) {
+      try {
+        return Long.parseLong(str);
+      } catch (NumberFormatException e) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  private String encryptClaims(JWTClaimsSet claimsSet) {
+    try {
+      // RFC 7516 Direct JWE (alg=dir, enc=A256GCM), sıkıştırma (zip) kapalı
+      JWEHeader header = new JWEHeader(JWEAlgorithm.DIR, EncryptionMethod.A256GCM);
+      EncryptedJWT jwt = new EncryptedJWT(header, claimsSet);
+      jwt.encrypt(new DirectEncrypter(getEncryptionKey()));
+      return jwt.serialize();
+    } catch (JOSEException e) {
+      throw new IllegalStateException("Failed to encrypt JWT token", e);
+    }
+  }
+
   public String extractUsername(String token) {
-    return extractClaim(token, Claims::getSubject);
+    return extractClaim(token, JWTClaimsSet::getSubject);
   }
 
   public Long extractUserId(String token) {
-    Claims claims = extractAllClaims(token);
-    return claims.get("userId", Long.class);
+    return getLongClaim(extractAllClaims(token), "userId");
   }
 
   public Long extractTokenVersion(String token) {
-    Claims claims = extractAllClaims(token);
-    return claims.get("tokenVersion", Long.class);
+    return getLongClaim(extractAllClaims(token), "tokenVersion");
   }
 
   /**
@@ -83,78 +117,82 @@ public class JwtUtil {
    * @return tenant identifier veya null
    */
   public String extractTenantId(String token) {
-    Claims claims = extractAllClaims(token);
-    return claims.get("tenantId", String.class);
+    return getStringClaim(extractAllClaims(token), "tenantId");
   }
 
   public String extractLoginSource(String token) {
-    Claims claims = extractAllClaims(token);
-    return claims.get("loginSource", String.class);
+    return getStringClaim(extractAllClaims(token), "loginSource");
   }
 
   /** Guest token'daki anonim oturum kimliği (sessionId claim). */
   public String extractSessionId(String token) {
-    Claims claims = extractAllClaims(token);
-    return claims.get("sessionId", String.class);
+    return getStringClaim(extractAllClaims(token), "sessionId");
   }
 
   /** Guest token'daki ekran adı (displayName claim). */
   public String extractDisplayName(String token) {
-    Claims claims = extractAllClaims(token);
-    return claims.get("displayName", String.class);
+    return getStringClaim(extractAllClaims(token), "displayName");
   }
 
   public Date extractExpiration(String token) {
-    return extractClaim(token, Claims::getExpiration);
+    return extractClaim(token, JWTClaimsSet::getExpirationTime);
   }
 
-  public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-    final Claims claims = extractAllClaims(token);
+  public <T> T extractClaim(String token, Function<JWTClaimsSet, T> claimsResolver) {
+    final JWTClaimsSet claims = extractAllClaims(token);
     return claimsResolver.apply(claims);
   }
 
-  private Claims extractAllClaims(String token) {
-    // JWE (encrypted) token'ı decrypt et
-    return Jwts.parser()
-        .decryptWith(getEncryptionKey())
-        .build()
-        .parseEncryptedClaims(token)
-        .getPayload();
+  private JWTClaimsSet extractAllClaims(String token) {
+    try {
+      EncryptedJWT jwt = EncryptedJWT.parse(token);
+      JWEHeader header = jwt.getHeader();
+      if (!JWEAlgorithm.DIR.equals(header.getAlgorithm())
+          || !EncryptionMethod.A256GCM.equals(header.getEncryptionMethod())) {
+        throw new IllegalArgumentException("Unsupported JWE algorithm or encryption method");
+      }
+      // CVE-2026-142242: JWE sıkıştırma başlığını (zip) kesinlikle reddet
+      if (header.getCompressionAlgorithm() != null) {
+        throw new IllegalArgumentException("Compressed JWE tokens are not allowed");
+      }
+      jwt.decrypt(new DirectDecrypter(getEncryptionKey()));
+      JWTClaimsSet claims = jwt.getJWTClaimsSet();
+      Date exp = claims.getExpirationTime();
+      if (exp == null || !exp.after(new Date())) {
+        throw new IllegalArgumentException("JWT expired");
+      }
+      return claims;
+    } catch (ParseException | JOSEException e) {
+      throw new IllegalArgumentException("Invalid encrypted JWT token", e);
+    }
   }
 
   private Boolean isTokenExpired(String token) {
-    return extractExpiration(token).before(new Date());
+    Date exp = extractExpiration(token);
+    return exp == null || !exp.after(new Date());
   }
 
   public String generateToken(Long userId, String username, Long tokenVersion, String tenantId, String loginSource) {
-    Map<String, Object> claims = new HashMap<>();
-    claims.put("userId", userId);
-    claims.put("tokenVersion", tokenVersion);
-    claims.put("tenantId", tenantId);
-    claims.put("loginSource", loginSource);
-    return createToken(claims, username);
-  }
-
-  private String createToken(Map<String, Object> claims, String subject) {
-    // JWE (JSON Web Encryption) ile token oluştur
-    // AES-256-GCM authenticated encryption kullanılıyor - hem gizlilik hem bütünlük
-    // sağlar
-    // signWith JJWT'de encryptWith ile birlikte kullanılamaz
-    return Jwts.builder()
-        .claims(claims)
-        .id(java.util.UUID.randomUUID().toString())
-        .subject(subject)
-        .issuedAt(new Date(System.currentTimeMillis()))
-        .expiration(new Date(System.currentTimeMillis() + expiration))
-        .encryptWith(getEncryptionKey(), Jwts.ENC.A256GCM)
-        .compact();
+    long now = System.currentTimeMillis();
+    JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
+        .jwtID(UUID.randomUUID().toString())
+        .subject(username)
+        .issueTime(new Date(now))
+        .expirationTime(new Date(now + expiration))
+        .claim("userId", userId)
+        .claim("tokenVersion", tokenVersion)
+        .claim("tenantId", tenantId)
+        .claim("loginSource", loginSource)
+        .build();
+    return encryptClaims(claimsSet);
   }
 
   public Boolean validateToken(String token, String username, Long currentTokenVersion) {
     try {
       final String extractedUsername = extractUsername(token);
       final Long tokenVersion = extractTokenVersion(token);
-      return (extractedUsername.equals(username)
+      return (extractedUsername != null
+          && extractedUsername.equals(username)
           && !isTokenExpired(token)
           && tokenVersion != null
           && tokenVersion.equals(currentTokenVersion));
@@ -164,33 +202,24 @@ public class JwtUtil {
   }
 
   public String generateRefreshToken(Long userId, String username, String tenantId, String loginSource) {
-    Map<String, Object> claims = new HashMap<>();
-    claims.put("userId", userId);
-    claims.put("type", "refresh");
-    claims.put("tenantId", tenantId);
-    claims.put("loginSource", loginSource);
-    return createRefreshToken(claims, username);
-  }
-
-  private String createRefreshToken(Map<String, Object> claims, String subject) {
-    // JWE (JSON Web Encryption) ile refresh token oluştur
-    // AES-256-GCM authenticated encryption kullanılıyor - hem gizlilik hem bütünlük
-    // sağlar
-    // signWith JJWT'de encryptWith ile birlikte kullanılamaz
-    return Jwts.builder()
-        .claims(claims)
-        .id(java.util.UUID.randomUUID().toString())
-        .subject(subject)
-        .issuedAt(new Date(System.currentTimeMillis()))
-        .expiration(new Date(System.currentTimeMillis() + refreshExpiration))
-        .encryptWith(getEncryptionKey(), Jwts.ENC.A256GCM)
-        .compact();
+    long now = System.currentTimeMillis();
+    JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
+        .jwtID(UUID.randomUUID().toString())
+        .subject(username)
+        .issueTime(new Date(now))
+        .expirationTime(new Date(now + refreshExpiration))
+        .claim("userId", userId)
+        .claim("type", "refresh")
+        .claim("tenantId", tenantId)
+        .claim("loginSource", loginSource)
+        .build();
+    return encryptClaims(claimsSet);
   }
 
   public Boolean validateRefreshToken(String token) {
     try {
-      Claims claims = extractAllClaims(token);
-      String type = claims.get("type", String.class);
+      JWTClaimsSet claims = extractAllClaims(token);
+      String type = getStringClaim(claims, "type");
       return "refresh".equals(type) && !isTokenExpired(token);
     } catch (Exception e) {
       return false;
@@ -209,18 +238,17 @@ public class JwtUtil {
    * Bu token sadece /api/v1/auth/mfa/verify endpoint'ine gönderilebilir.
    */
   public String generateMfaToken(Long userId, String loginSource, String tenantId) {
-    Map<String, Object> claims = new HashMap<>();
-    claims.put("userId", userId);
-    claims.put("loginSource", loginSource);
-    claims.put("tenantId", tenantId);
-    claims.put("type", "mfa");
-    return Jwts.builder()
-        .claims(claims)
+    long now = System.currentTimeMillis();
+    JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
         .subject(String.valueOf(userId))
-        .issuedAt(new Date(System.currentTimeMillis()))
-        .expiration(new Date(System.currentTimeMillis() + mfaExpiration))
-        .encryptWith(getEncryptionKey(), Jwts.ENC.A256GCM)
-        .compact();
+        .issueTime(new Date(now))
+        .expirationTime(new Date(now + mfaExpiration))
+        .claim("userId", userId)
+        .claim("loginSource", loginSource)
+        .claim("tenantId", tenantId)
+        .claim("type", "mfa")
+        .build();
+    return encryptClaims(claimsSet);
   }
 
   /**
@@ -229,8 +257,8 @@ public class JwtUtil {
    */
   public Boolean validateMfaToken(String token) {
     try {
-      Claims claims = extractAllClaims(token);
-      String type = claims.get("type", String.class);
+      JWTClaimsSet claims = extractAllClaims(token);
+      String type = getStringClaim(claims, "type");
       return "mfa".equals(type) && !isTokenExpired(token);
     } catch (Exception e) {
       return false;
@@ -249,17 +277,16 @@ public class JwtUtil {
    * Claim adı bilerek "tokenVersion" değil: bu anahtar oturum anahtarı yerine kullanılamaz.
    */
   public String generatePasswordResetToken(Long userId, Long tokenVersion, String tenantId) {
-    Map<String, Object> claims = new HashMap<>();
-    claims.put("userId", userId);
-    claims.put("resetVersion", tokenVersion);
-    claims.put("tenantId", tenantId);
-    claims.put("type", "password-reset");
-    return Jwts.builder()
-        .claims(claims)
-        .issuedAt(new Date(System.currentTimeMillis()))
-        .expiration(new Date(System.currentTimeMillis() + PASSWORD_RESET_MINUTES * 60_000))
-        .encryptWith(getEncryptionKey(), Jwts.ENC.A256GCM)
-        .compact();
+    long now = System.currentTimeMillis();
+    JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
+        .issueTime(new Date(now))
+        .expirationTime(new Date(now + PASSWORD_RESET_MINUTES * 60_000))
+        .claim("userId", userId)
+        .claim("resetVersion", tokenVersion)
+        .claim("tenantId", tenantId)
+        .claim("type", "password-reset")
+        .build();
+    return encryptClaims(claimsSet);
   }
 
   public record PasswordReset(Long userId, Long tokenVersion, String tenantId) {}
@@ -267,12 +294,14 @@ public class JwtUtil {
   /** Geçerli bir sıfırlama anahtarının içeriği; bozuk, süresi dolmuş ya da başka türdeyse boş. */
   public java.util.Optional<PasswordReset> readPasswordResetToken(String token) {
     try {
-      Claims claims = extractAllClaims(token); // süresi dolmuşsa hata fırlatır
-      if (!"password-reset".equals(claims.get("type", String.class))) {
+      JWTClaimsSet claims = extractAllClaims(token); // süresi dolmuşsa hata fırlatır
+      if (!"password-reset".equals(getStringClaim(claims, "type"))) {
         return java.util.Optional.empty();
       }
-      return java.util.Optional.of(new PasswordReset(claims.get("userId", Long.class),
-          claims.get("resetVersion", Long.class), claims.get("tenantId", String.class)));
+      return java.util.Optional.of(new PasswordReset(
+          getLongClaim(claims, "userId"),
+          getLongClaim(claims, "resetVersion"),
+          getStringClaim(claims, "tenantId")));
     } catch (Exception e) {
       return java.util.Optional.empty();
     }
@@ -289,19 +318,18 @@ public class JwtUtil {
    * TTL: jwt.guest.expiration (default 1 saat).
    */
   public String generateGuestToken(String displayName, String sessionId, String tenantId) {
-    Map<String, Object> claims = new HashMap<>();
-    claims.put("sessionId", sessionId);
-    claims.put("displayName", displayName);
-    claims.put("tenantId", tenantId);
-    claims.put("loginSource", "website");
-    claims.put("type", "guest");
-    return Jwts.builder()
-        .claims(claims)
+    long now = System.currentTimeMillis();
+    JWTClaimsSet claimsSet = new JWTClaimsSet.Builder()
         .subject(sessionId)
-        .issuedAt(new Date(System.currentTimeMillis()))
-        .expiration(new Date(System.currentTimeMillis() + guestExpiration))
-        .encryptWith(getEncryptionKey(), Jwts.ENC.A256GCM)
-        .compact();
+        .issueTime(new Date(now))
+        .expirationTime(new Date(now + guestExpiration))
+        .claim("sessionId", sessionId)
+        .claim("displayName", displayName)
+        .claim("tenantId", tenantId)
+        .claim("loginSource", "website")
+        .claim("type", "guest")
+        .build();
+    return encryptClaims(claimsSet);
   }
 
   /**
@@ -310,8 +338,8 @@ public class JwtUtil {
    */
   public Boolean validateGuestToken(String token) {
     try {
-      Claims claims = extractAllClaims(token);
-      String type = claims.get("type", String.class);
+      JWTClaimsSet claims = extractAllClaims(token);
+      String type = getStringClaim(claims, "type");
       return "guest".equals(type) && !isTokenExpired(token);
     } catch (Exception e) {
       return false;
@@ -334,7 +362,6 @@ public class JwtUtil {
    * @return tenant identifier veya null
    */
   public String extractTenantIdFromTenantToken(String tenantToken) {
-    Claims claims = extractAllClaims(tenantToken);
-    return claims.get("tenantId", String.class);
+    return getStringClaim(extractAllClaims(tenantToken), "tenantId");
   }
 }

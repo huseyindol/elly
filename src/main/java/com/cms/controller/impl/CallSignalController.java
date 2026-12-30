@@ -44,7 +44,7 @@ public class CallSignalController {
       return;
     }
     callSessionService.startPanelCall(userId, username, WsSessionUtils.optionalTenant(accessor),
-        payload.getCalleeUserId(), payload.getGroupId());
+        payload.getCalleeUserId(), payload.getGroupId(), payload.getCallMode());
   }
 
   /** Tenant destek araması (ring-all). Yalnız tenant-site login (loginSource=tenant). */

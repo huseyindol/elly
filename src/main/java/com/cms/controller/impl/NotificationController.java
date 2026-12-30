@@ -1,9 +1,13 @@
 package com.cms.controller.impl;
 
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.cms.config.JwtAuthenticationFilter;
+import com.cms.config.TenantContext;
 import com.cms.controller.INotificationController;
+import com.cms.dto.DtoDeviceAlertRequest;
 import com.cms.dto.DtoIceServer;
 import com.cms.dto.DtoNotification;
 import com.cms.dto.DtoNotificationReadAllResult;
@@ -11,6 +15,7 @@ import com.cms.dto.DtoNotificationUnreadCount;
 import com.cms.dto.DtoPushDeviceRequest;
 import com.cms.dto.DtoPushDeviceResponse;
 import com.cms.entity.RootEntityResponse;
+import com.cms.enums.NotificationType;
 import com.cms.exception.ForbiddenException;
 import com.cms.service.INotificationService;
 import com.cms.service.impl.PushNotificationService;
@@ -36,6 +41,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/notifications")
 @RequiredArgsConstructor
 public class NotificationController extends BaseController implements INotificationController {
+
+  private static final long DEVICE_ALERT_COOLDOWN_MS = 15_000L;
+  private final ConcurrentHashMap<String, Long> alertCooldowns = new ConcurrentHashMap<>();
 
   private final INotificationService notificationService;
   private final PushNotificationService pushNotificationService;
@@ -97,6 +105,34 @@ public class NotificationController extends BaseController implements INotificat
   @Override
   public RootEntityResponse<List<DtoIceServer>> getIceServers() {
     return ok(rtcIceConfigService.getIceServers());
+  }
+
+  @PostMapping("/device-alert")
+  @Override
+  public RootEntityResponse<Boolean> sendDeviceAlert(@Valid @RequestBody DtoDeviceAlertRequest req) {
+    Long senderId = requireCurrentUserId();
+    String tenantId = TenantContext.getTenantId();
+    String key = (tenantId == null ? "" : tenantId) + ":" + senderId;
+    long now = System.currentTimeMillis();
+    Long previous = alertCooldowns.get(key);
+    if (previous != null && (now - previous) < DEVICE_ALERT_COOLDOWN_MS) {
+      return ok(false);
+    }
+    alertCooldowns.put(key, now);
+
+    notificationService.notifyUsers(
+        req.getTargetUserIds(),
+        NotificationType.SYSTEM,
+        req.getTitle(),
+        req.getMessage(),
+        "/mac-camera",
+        tenantId,
+        Map.of(
+            "source", "mac-agent",
+            "event", "SOUND_ALERT",
+            "agentUserId", senderId,
+            "peakDb", req.getPeakDb() != null ? req.getPeakDb() : 0.0));
+    return ok(true);
   }
 
   private Long requireCurrentUserId() {

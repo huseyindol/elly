@@ -5,6 +5,7 @@ import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -28,5 +29,13 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     // tarayıcı/mobile /ws (SockJS) ucunda değişiksiz kalır.
     registry.addEndpoint("/ws-native")
         .setAllowedOriginPatterns("*");
+  }
+
+  @Override
+  public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+    // Ekran görüntüsü (JPEG base64) ve uzaktan kumanda yükleri için genişletilmiş sınırlar.
+    registration.setMessageSizeLimit(512 * 1024);
+    registration.setSendBufferSizeLimit(1024 * 1024);
+    registration.setSendTimeLimit(20_000);
   }
 }

@@ -19,4 +19,16 @@ public class DtoCallStart {
    * hiyerarşi kuralı atlanır (aynı grupta herkes birbirini arayabilir — admin→superadmin dahil).
    */
   private String groupId;
+
+  /**
+   * Çağrı modu ipucu (opsiyonel): {@code VIDEO}, {@code AUDIO_ONLY} veya {@code SCREEN}.
+   * Geçersiz değerler {@code null} olarak normalize edilir.
+   */
+  private String callMode;
+
+  /** Geriye dönük uyumluluk için 2 parametreli kurucu. */
+  public DtoCallStart(Long calleeUserId, String groupId) {
+    this.calleeUserId = calleeUserId;
+    this.groupId = groupId;
+  }
 }

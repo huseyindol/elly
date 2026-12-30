@@ -31,6 +31,9 @@ public class DtoCallSignal {
   /** true → tenant destek araması (ring-all); UI "gelen destek çağrısı" gösterir. */
   private boolean ringAll;
 
+  /** Çağrı modu ipucu (VIDEO | AUDIO_ONLY | SCREEN). */
+  private String callMode;
+
   // SDP relay
   private String sdpType;
   private String sdp;

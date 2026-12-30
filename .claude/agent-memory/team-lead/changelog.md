@@ -3,6 +3,19 @@
 Bu dosya projedeki orta ve büyük ölçekli geliştirmelerin kaydını tutar.
 Her ajan (Claude, Antigravity) bu dosyayı okuyarak projenin geçmişini anlayabilir.
 
+## [2026-12-30] Mac Uzaktan Kumanda STOMP Rölesi, Ekran Paylaşım Modu & Ses Nöbet Bildirimi
+**Tip:** ✨ Özellik | **Boyut:** Orta
+
+### Özet
+- `WebSocketConfig`: ekran görüntüsü / kumanda yükleri için `messageSizeLimit=512KB`, `sendBufferSizeLimit=1MB`, `sendTimeLimit=20s`.
+- `ChatTopics.userDeviceTopic` + `ChatWebSocketSecurityConfig`: `/topic/tenant/{tenantId}/user/{userId}/device` tenant-izole abonelik deseni.
+- `DeviceControlController`: `/app/device/relay` (yalnız `loginSource=admin`, gönderen kimliği WS oturumundan zorla damgalanır) + `DtoDeviceRelayRequest` / `DtoDeviceEnvelope`.
+- `DtoCallStart.callMode` / `DtoCallSignal.callMode` (`VIDEO | AUDIO_ONLY | SCREEN`, geçersiz değerler `null`).
+- `NotificationController`: `POST /api/v1/notifications/device-alert` (15 sn hız sınırı, `DtoDeviceAlertRequest`).
+- Testler: `DeviceControlControllerTest` + `CallSessionTenantIsolationTest.callModeScreenForwardedAndInvalidModeNormalizedToNull`.
+
+---
+
 ## [2026-12-20] Tenant 3 (`elly_tenant3` — TarifeKıyas) Eklendi
 **Tip:** ✨ Altyapı / Multi-Tenancy | **Boyut:** Orta
 

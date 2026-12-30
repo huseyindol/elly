@@ -2825,7 +2825,7 @@ STOMP **CONNECT** frame'inde native header: `Authorization: Bearer <JWT>`.
 ### Güvenlik kuralları (whitelist)
 
 - **SEND** yalnız `/app/**` hedeflerine izin verir; başka hedef `MessageDeliveryException`.
-- **SUBSCRIBE** whitelist: `/user/queue/**`, `/topic/presence`, `/topic/groups/new|deleted` (admin), `/topic/tenant/{kendi tenant'ı}/user/{kendi userId'si}/(groups/joined|groups/removed|membership|rtc)`, `/topic/rtc-client/{ref}/rtc` (Redis claim), `/topic/tenant/{tid}/group/{uuid}...`.
+- **SUBSCRIBE** whitelist: `/user/queue/**`, `/topic/presence`, `/topic/groups/new|deleted` (admin), `/topic/tenant/{kendi tenant'ı}/user/{kendi userId'si}/(groups/joined|groups/removed|membership|rtc|device)`, `/topic/rtc-client/{ref}/rtc` (Redis claim), `/topic/tenant/{tid}/group/{uuid}...`.
 - **KAPALI:** eski tenant'sız `/topic/user/{userId}/…` biçimine artık **hiçbir şey yayımlanmıyor**. Abonelik, eski sürümdeki panel istemcilerinin bağlantısı kopmasın diye (`loginSource=admin` + yalnız kendi userId'si) reddedilmeden kabul edilir; oradan hiçbir şey gelmez. Tenant-site oturumlarına ve başka kullanıcının konusuna reddedilir.
 
 ### Kullanıcıya özel konular (tenant'lı)
@@ -2835,6 +2835,7 @@ Kullanıcı **numaraları her tenant veritabanında ayrı** sayılır: aynı num
 | Kapatılan eski biçim | Kullanılacak biçim | İçerik |
 |---|---|---|
 | `/topic/user/{userId}/rtc` | `/topic/tenant/{tenantId}/user/{userId}/rtc` | `DtoCallSignal` |
+| — | `/topic/tenant/{tenantId}/user/{userId}/device` | `DtoDeviceEnvelope` |
 | `/topic/user/{userId}/membership` | `/topic/tenant/{tenantId}/user/{userId}/membership` | `DtoChatMembershipEvent` |
 | `/topic/user/{userId}/groups/joined` | `/topic/tenant/{tenantId}/user/{userId}/groups/joined` | `DtoChatGroup` |
 | `/topic/user/{userId}/groups/removed` | `/topic/tenant/{tenantId}/user/{userId}/groups/removed` | `DtoChatMembershipEvent` |
@@ -2856,7 +2857,8 @@ Kullanıcı **numaraları her tenant veritabanında ayrı** sayılır: aynı num
 
 | Hedef | Body | Not |
 |---|---|---|
-| `/app/rtc/call` | `DtoCallStart { "calleeUserId": Long, "groupId"?: String }` | Yalnız `loginSource=admin` oturumu. Çalan taraftan RINGING, karşıdan INCOMING_CALL. |
+| `/app/rtc/call` | `DtoCallStart { "calleeUserId": Long, "groupId"?: String, "callMode"?: "VIDEO"\|"AUDIO_ONLY"\|"SCREEN" }` | Yalnız `loginSource=admin` oturumu. Çalan taraftan RINGING, karşıdan INCOMING_CALL (`callMode` dahil). |
+| `/app/device/relay` | `DtoDeviceRelayRequest { "targetUserId": Long, "action": String, "requestId"?: String, "payload"?: Map }` | Yalnız `loginSource=admin` oturumu. Gönderen kimliği oturumdan damgalanarak `/topic/tenant/{tenantId}/user/{targetUserId}/device` konusuna iletilir. |
 | `/app/rtc/{callId}/answer` | — | Kabul. **ANSWERED sonrası SDP offer'ı çağıran üretir.** |
 | `/app/rtc/{callId}/reject` | — | Red. |
 | `/app/rtc/{callId}/cancel` | — | Çalan taraf, RINGING'deyken. |
@@ -2867,6 +2869,10 @@ Kullanıcı **numaraları her tenant veritabanında ayrı** sayılır: aynı num
 "Katılımcı" denetimi **tenant dahil** yapılır (`/app/rtc/{callId}/*`): çağrının tenant'ı, isteği yapan oturumun tenant'ı ile aynı olmalı; başka tenant'taki aynı numaralı kullanıcı çağrıyı cevaplayamaz/bitiremez, SDP/ICE'ı aktarılamaz.
 
 `callId` UUID'dir. Sinyaller **`/topic/tenant/{tenantId}/user/{userId}/rtc`** üzerinden iletilir (yedek olarak `/user/queue/rtc`'ye de yazılır — bkz. yukarıdaki uyarı: bu yol bugün teslim etmiyor) `DtoCallSignal { type, callId, peerUserId, peerDisplayName, ringAll, sdpType, sdp, candidate, sdpMid, sdpMLineIndex, reason }` zarfıyla. `type` değerleri: `INCOMING_CALL, RINGING, ANSWERED, CALL_TAKEN, REJECTED, CANCELLED, HANGUP, TIMEOUT, UNAVAILABLE, BUSY, ERROR, SDP, ICE`.
+
+### Cihaz Bildirim Ucu (Mac Ajan Ortam Sesi Nöbeti)
+
+`POST /api/v1/notifications/device-alert` (authenticated) → Body: `{ "targetUserIds": [Long] (1..5), "title": String, "message": String, "peakDb"?: Double }`. Gönderen başına 15 sn hız sınırı uygular; yetkili alıcılara `NotificationType.SYSTEM` bildirimi ve (varsa) webhook push gönderir (`link: "/mac-camera"`, `metadata.event: "SOUND_ALERT"`).
 
 ### ICE sunucuları
 

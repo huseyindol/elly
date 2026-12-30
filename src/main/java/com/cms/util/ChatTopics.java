@@ -89,6 +89,11 @@ public final class ChatTopics {
     return userTopic(tenantId, userId, "rtc");
   }
 
+  /** Cihaz uzaktan kumanda ve durum sinyalleri (Mac ajanı ↔ mobil/panel). */
+  public static String userDeviceTopic(String tenantId, Long userId) {
+    return userTopic(tenantId, userId, "device");
+  }
+
   /** Kullanıcı gruba davet edildiğinde kişisel topic (plain DtoChatGroup). */
   public static String userGroupJoinedTopic(String tenantId, Long userId) {
     return userTopic(tenantId, userId, "groups/joined");

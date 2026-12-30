@@ -2,6 +2,7 @@ package com.cms.controller;
 
 import java.util.List;
 
+import com.cms.dto.DtoDeviceAlertRequest;
 import com.cms.dto.DtoIceServer;
 import com.cms.dto.DtoNotification;
 import com.cms.dto.DtoNotificationReadAllResult;
@@ -31,4 +32,6 @@ public interface INotificationController {
   RootEntityResponse<Boolean> unregisterDevice(String token);
 
   RootEntityResponse<List<DtoIceServer>> getIceServers();
+
+  RootEntityResponse<Boolean> sendDeviceAlert(DtoDeviceAlertRequest req);
 }

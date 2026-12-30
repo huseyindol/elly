@@ -281,6 +281,23 @@ class CallSessionTenantIsolationTest {
     verify(callLog, times(2)).createRinging(any(UUID.class), eq(VISITOR), any());
   }
 
+  @Test
+  void callModeScreenForwardedAndInvalidModeNormalizedToNull() {
+    service.startPanelCall(CALLER, "arayan", TENANT, CALLEE, null, "screen");
+    ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+    verify(messaging).convertAndSend(eq(CALLEE_TOPIC), captor.capture());
+    DtoCallSignal screenSignal = (DtoCallSignal) captor.getValue();
+    assertEquals("SCREEN", screenSignal.getCallMode());
+
+    service.hangup(screenSignal.getCallId(), CALLER, "arayan", TENANT);
+
+    service.startPanelCall(CALLER, "arayan", TENANT, CALLEE, null, "invalid-mode");
+    ArgumentCaptor<Object> captor2 = ArgumentCaptor.forClass(Object.class);
+    verify(messaging, times(3)).convertAndSend(eq(CALLEE_TOPIC), captor2.capture());
+    DtoCallSignal invalidSignal = (DtoCallSignal) captor2.getAllValues().get(1);
+    assertEquals(null, invalidSignal.getCallMode());
+  }
+
   private void stubVisitorWorld() {
     when(callLog.lookupUser(VISITOR)).thenReturn(Optional.of(new UserCallInfo(VISITOR, "u5", 1, false)));
     when(callLog.lookupUser(OTHER)).thenReturn(Optional.of(new UserCallInfo(OTHER, "admin9", 4, false)));

@@ -89,6 +89,13 @@ public class CallSessionService {
    *  {@code groupId} verilir ve iki taraf da o grubun üyesiyse hiyerarşi atlanır. */
   public void startPanelCall(Long callerUserId, String callerUsername, String callerTenant,
       Long calleeUserId, String groupId) {
+    startPanelCall(callerUserId, callerUsername, callerTenant, calleeUserId, groupId, null);
+  }
+
+  /** Panel-içi arama ({@code callMode}: VIDEO | AUDIO_ONLY | SCREEN, opsiyonel). */
+  public void startPanelCall(Long callerUserId, String callerUsername, String callerTenant,
+      Long calleeUserId, String groupId, String callMode) {
+    String normalizedCallMode = normalizeCallMode(callMode);
     if (calleeUserId == null || calleeUserId.equals(callerUserId)) {
       sendError(callerTenant, callerUserId, callerUsername, "Geçersiz arama hedefi");
       return;
@@ -160,7 +167,8 @@ public class CallSessionService {
 
     // callee'ye gelen çağrı, caller'a "çalıyor" onayı
     sendSignal(s.tenantId, calleeUserId, callee.username(), sig(CallSignalType.INCOMING_CALL, s.callId)
-        .peerUserId(callerUserId).peerDisplayName(callerUsername).ringAll(false).build());
+        .peerUserId(callerUserId).peerDisplayName(callerUsername).ringAll(false)
+        .callMode(normalizedCallMode).build());
     if (pushNotificationService != null) {
       withTenant(s.tenantId, () -> pushNotificationService.sendIncomingCallWakeup(
           calleeUserId, s.callId.toString(), callerUserId, callerUsername, false, s.tenantId));
@@ -460,6 +468,17 @@ public class CallSessionService {
 
   private DtoCallSignal.DtoCallSignalBuilder sig(CallSignalType type, UUID callId) {
     return DtoCallSignal.builder().type(type).callId(callId);
+  }
+
+  private static String normalizeCallMode(String callMode) {
+    if (callMode == null || callMode.isBlank()) {
+      return null;
+    }
+    String upper = callMode.trim().toUpperCase(java.util.Locale.ROOT);
+    return switch (upper) {
+      case "VIDEO", "AUDIO_ONLY", "SCREEN" -> upper;
+      default -> null;
+    };
   }
 
   private static UUID parseUuid(String value) {

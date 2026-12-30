@@ -48,7 +48,7 @@ public class ChatWebSocketSecurityConfig implements WebSocketMessageBrokerConfig
 
   /** Kullanıcıya özel konu — tenant'lı (asıl biçim): konudaki tenant ve userId oturumunkiyle eşleşmeli. */
   private static final Pattern TENANT_USER_TOPIC_PATTERN =
-      Pattern.compile("^/topic/tenant/([^/]+)/user/(\\d+)/(groups/joined|groups/removed|membership|rtc)$");
+      Pattern.compile("^/topic/tenant/([^/]+)/user/(\\d+)/(groups/joined|groups/removed|membership|rtc|device)$");
   /** Tenant'sız ESKİ kullanıcı konusu — kapatıldı: yayın yok; abonelik yalnız eski panel istemcilerinin bağlantısı
    *  kopmasın diye (panel oturumu + kendi userId'si) kabul edilir. Bkz. kural 3b. */
   private static final Pattern USER_TOPIC_PATTERN =

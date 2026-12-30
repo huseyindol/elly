@@ -5,10 +5,12 @@ import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
+import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -40,6 +42,16 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     registration.setMessageSizeLimit(512 * 1024);
     registration.setSendBufferSizeLimit(1024 * 1024);
     registration.setSendTimeLimit(20_000);
+    // Tomcat WsSci ServerContainer'ı ServletContextInitializer'dan sonra kurabildiğinden
+    // oturum başına metin/ikili tampon sınırını bağlantı açılışında doğrudan uygula.
+    registration.addDecoratorFactory(handler -> new WebSocketHandlerDecorator(handler) {
+      @Override
+      public void afterConnectionEstablished(WebSocketSession session) throws Exception {
+        session.setTextMessageSizeLimit(512 * 1024);
+        session.setBinaryMessageSizeLimit(512 * 1024);
+        super.afterConnectionEstablished(session);
+      }
+    });
   }
 
   /**
@@ -49,6 +61,12 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
   @Bean
   public ServletContextInitializer webSocketContainerInitializer() {
     return servletContext -> {
+      try {
+        servletContext.setInitParameter("org.apache.tomcat.websocket.textBufferSize", String.valueOf(512 * 1024));
+        servletContext.setInitParameter("org.apache.tomcat.websocket.binaryBufferSize", String.valueOf(512 * 1024));
+      } catch (IllegalStateException | IllegalArgumentException ignored) {
+        // Test veya farklı servlet konteyneri bağlamında init parameter kilitli olabilir.
+      }
       Object attr = servletContext.getAttribute("jakarta.websocket.server.ServerContainer");
       if (attr instanceof ServerContainer container) {
         container.setDefaultMaxTextMessageBufferSize(512 * 1024);
